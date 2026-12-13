@@ -140,6 +140,7 @@ func TestBuildFFmpegArgsPatternsAndAudio(t *testing.T) {
 		Token: "Profile_RGB",
 		Video: config.VideoConfig{
 			Pattern:    "allrgb",
+			ShowClock:  true,
 			Resolution: config.Resolution{Width: 640, Height: 360},
 			Framerate:  15,
 		},
@@ -182,7 +183,7 @@ func TestBuildFFmpegArgsPreviewOutput(t *testing.T) {
 	withPreview := strings.Join(BuildFFmpegArgs(prof, 8554, 8080), " ")
 	for _, want := range []string{
 		"-f rtsp rtsp://127.0.0.1:8554/live/Profile_1",
-		"-map 0:v:0 -an",
+		"-map [preview] -an",
 		"scale=w='min(1280,iw)':h=-2",
 		"-r 5 -c:v mjpeg -q:v 5 -huffman default -pix_fmt yuvj420p -f mjpeg pipe:1",
 	} {

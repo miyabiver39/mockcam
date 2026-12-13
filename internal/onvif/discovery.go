@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
 	"strings"
 	"sync"
 
 	"github.com/google/uuid"
+	"golang.org/x/net/ipv4"
 
 	"mockcam/internal/config"
 )
@@ -52,6 +54,7 @@ func (d *DiscoveryServer) Start() error {
 	}
 
 	d.conn = conn
+	joinInterfaces(conn, multicastAddr.IP)
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
@@ -60,6 +63,25 @@ func (d *DiscoveryServer) Start() error {
 
 	log.Printf("[onvif] WS-Discovery listening on 239.255.255.250:%d", port)
 	return nil
+}
+
+// joinInterfaces subscribes to the discovery group on every multicast
+// interface. ListenMulticastUDP alone joins only the system default, which on a
+// host with virtual adapters is often not the LAN the VMS probes from.
+func joinInterfaces(conn *net.UDPConn, group net.IP) {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return
+	}
+	pc := ipv4.NewPacketConn(conn)
+	for i := range interfaces {
+		ifc := &interfaces[i]
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagMulticast == 0 {
+			continue
+		}
+		// The default interface is already joined; its error is expected.
+		_ = pc.JoinGroup(ifc, &net.UDPAddr{IP: group})
+	}
 }
 
 // Close stops the WS-Discovery server.
@@ -109,7 +131,10 @@ func IsProbe(data []byte) bool {
 
 func (d *DiscoveryServer) handleProbe(data []byte, src *net.UDPAddr) {
 	cfg := d.cfgMgr.Get()
-	localIP := getOutboundIP(src.IP)
+	localIP := os.Getenv(config.PublicHostEnv)
+	if localIP == "" {
+		localIP = getOutboundIP(src.IP)
+	}
 
 	fullPayload, err := BuildProbeMatches(data, localIP, cfg)
 	if err != nil {
@@ -121,7 +146,7 @@ func (d *DiscoveryServer) handleProbe(data []byte, src *net.UDPAddr) {
 		log.Printf("[onvif] Failed to send ProbeMatches to %s: %v", src.String(), err)
 		return
 	}
-	log.Printf("[onvif] Sent ProbeMatches to %s (XAddrs: http://%s:%d/onvif/device_service)", src.String(), localIP, cfg.Server.HTTPPort)
+	log.Printf("[onvif] Sent ProbeMatches to %s (XAddrs: http://%s:%d/onvif/device_service)", src.String(), localIP, config.PublicHTTPPort(cfg.Server))
 }
 
 // ProbeMessageID extracts the WS-Addressing MessageID from a Probe so the
@@ -138,7 +163,7 @@ func ProbeMessageID(probe []byte) string {
 // BuildProbeMatches renders the WS-Discovery ProbeMatches reply for a Probe
 // received from a client, advertising the device service at localIP.
 func BuildProbeMatches(probe []byte, localIP string, cfg config.Config) ([]byte, error) {
-	xAddr := fmt.Sprintf("http://%s:%d/onvif/device_service", localIP, cfg.Server.HTTPPort)
+	xAddr := fmt.Sprintf("http://%s:%d/onvif/device_service", localIP, config.PublicHTTPPort(cfg.Server))
 
 	resp := ProbeMatchesEnvelope{
 		SoapAttr: "http://www.w3.org/2003/05/soap-envelope",

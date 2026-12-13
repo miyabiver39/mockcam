@@ -253,7 +253,7 @@ func (h *MediaHandler) HandleGetStreamUri(body []byte, host string) (string, err
 	if err != nil {
 		return "", err
 	}
-	return renderMediaURIResponse("GetStreamUri", fmt.Sprintf("rtsp://%s:%d/live/%s", host, cfg.Server.RTSPPort, prof.Token)), nil
+	return renderMediaURIResponse("GetStreamUri", fmt.Sprintf("rtsp://%s:%d/live/%s", host, config.PublicRTSPPort(cfg.Server), prof.Token)), nil
 }
 
 // HandleGetSnapshotUri generates response for GetSnapshotUri.
@@ -263,7 +263,7 @@ func (h *MediaHandler) HandleGetSnapshotUri(body []byte, host string) (string, e
 	if err != nil {
 		return "", err
 	}
-	return renderMediaURIResponse("GetSnapshotUri", fmt.Sprintf("http://%s:%d/api/snapshot/%s", host, cfg.Server.HTTPPort, prof.Token)), nil
+	return renderMediaURIResponse("GetSnapshotUri", fmt.Sprintf("http://%s:%d/api/snapshot/%s", host, config.PublicHTTPPort(cfg.Server), prof.Token)), nil
 }
 
 // HandleGetVideoSourceConfigurations lists one video source configuration per profile.

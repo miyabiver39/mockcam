@@ -37,12 +37,12 @@ internal/
 docs/                      openapi.yaml（埋め込まれ /openapi.yaml で配信）、REST API 仕様・ONVIF Profile S 仕様（日本語）
 .agents/skills/            ワークスペーススキル（リリース手順、FFmpeg パイプライン、Web UI i18n）
 .github/workflows/ci.yml   gofmt → go vet → go mod tidy → govulncheck → go test -race → Docker multi-arch ビルド & ghcr.io push
-Dockerfile / compose.yml   alpine 3.22 + ffmpeg + Open JTalk + espeak-ng ランタイム
+Dockerfile / compose.yml   alpine 3.23 + ffmpeg + Open JTalk + espeak-ng ランタイム
 ```
 
 - Go モジュール名は `mockcam`（`import "mockcam/internal/..."`）。
-- 外部依存は `gortsplib/v5`、`pion/rtp`・`pion/rtcp`、`gorilla/websocket`、`google/uuid`、`modelcontextprotocol/go-sdk`、`go.yaml.in/yaml/v3`（テストのみ）です。**新しい依存を追加する前に標準ライブラリで代替できないか検討**し、追加した場合は `internal/licenses/licenses.go` にも登録してください（`licenses_test.go` が go.mod と突き合わせます）。
-- フロントエンドは `internal/web/static/index.html` 1 ファイル（Tailwind CDN + Alpine.js）。ビルドステップは無く、`go:embed` でバイナリに同梱されます。
+- 外部依存は `gortsplib/v5`、`pion/rtp`・`pion/rtcp`、`golang.org/x/net`、`gorilla/websocket`、`google/uuid`、`modelcontextprotocol/go-sdk`、`go.yaml.in/yaml/v3`（テストのみ）です。**新しい依存を追加する前に標準ライブラリで代替できないか検討**し、追加した場合は `internal/licenses/licenses.go` にも登録してください（`licenses_test.go` が go.mod と突き合わせます）。
+- フロントエンドは `internal/web/static/`（`index.html` / `app.css` / `app.js` / `i18n.js` / `login.*`）の素の HTML・CSS・JavaScript です。フレームワーク・CDN・ビルドステップは使わず、`go:embed` でバイナリに同梱します。
 
 ## 3. 開発コマンド
 
@@ -67,7 +67,7 @@ docker compose up -d --build             # コンテナ起動
   - `camera`: フェイクの supervisor / rtsp / frames を渡して Controller の業務ロジックを直接テスト。
   - `mcpserver`: `mcp.NewInMemoryTransports` でクライアントを接続しツール/リソースを検証（`httptest` + `StreamableClientTransport` で HTTP も）。
 - 設定ファイルの既定パス: Linux は `/config/settings.json`、Windows は `./config/settings.json`、環境変数 `CONFIG_PATH` または `-config` フラグで上書き。存在しなければデフォルト設定が自動生成されます。
-- 既定の認証情報は `admin` / `admin1234`（`config.DefaultConfig()`）。
+- `config.DefaultConfig()` の認証情報は `admin` / `admin1234`（テスト用）。新規インストールでは `main` が `InitCredentials` でランダムなパスワード（または `MOCKCAM_PASSWORD`）に置き換えます。
 
 ## 4. アーキテクチャ上の重要な決まりごと
 
@@ -85,6 +85,10 @@ docker compose up -d --build             # コンテナ起動
 - 停止手順は `stopWorker`: `SIGTERM` → `stopGrace` → `Kill` → `killGrace`。Windows では `SIGTERM` が効かず `Kill` にフォールバックします。
 - FFmpeg 引数の変更は `BuildFFmpegArgs` に閉じ込め、`supervisor_test.go` に期待引数のアサーションを追加してください。時報 PCM のサンプルレートは `timesignal.SampleRate` を参照し、数値をハードコードしないでください。
 - プロセス生命周期のテストは `lifecycle_test.go` のヘルパープロセスパターンを踏襲してください。
+
+- 映像の加工は `-filter_complex` 1 本（`videoGraph`）で組み立てます。PTZ は `crop@ptz` に標準入力から対話コマンドを送るデジタル PTZ で、FFmpeg は再起動しません。切り抜き後の拡大は、利用できれば `zscale` を使います（FFmpeg 7.1 の swscale は入力サイズが途中で変わると停止するため）。
+- FFmpeg のビルド差（`zscale`、SVT-AV1、AV1 の RTP 対応）は `main` の `ffmpegFeatures()` で調べ、`Features` として渡します。`BuildFFmpegArgs` 自体は外部コマンドを実行しません。
+- Windows では停止時にプロセスツリーごと終了します（`proc_windows.go`）。Chocolatey などのシム経由の FFmpeg が残るのを防ぐためです。
 
 ### 117 時報 (`timesignal`)
 - Open JTalk は **モデルのネイティブ 48 kHz** で合成します。`-s` / `-a` / `-fm` を渡すとフォルマントが歪み不気味な声になるため、`OpenJTalk.Args` に追加しないでください（テストで禁止フラグを検査しています）。
@@ -104,6 +108,11 @@ docker compose up -d --build             # コンテナ起動
 - レスポンス XML は `fmt.Sprintf` によるテンプレート文字列で組み立てられ、名前空間定数は `xml_types.go` にあります。
 - `GetSystemDateAndTime` と `GetCapabilities` は認証不要（ONVIF 仕様上の要件）。それ以外は `auth.CheckHTTP` を通します。
 - PTZ は `PTZController` がメモリ上の仮想座標（pan/tilt: -1.0〜1.0、zoom: 0.0〜1.0）を保持し、変更時にリスナー通知と設定永続化を非同期で行います。座標は必ず `clamp` してください。
+
+### 管理面の認証 (`web/security.go`)
+- ダッシュボード、REST、WebSocket、MCP は `guard.wrap` を通ります。公開パスは `publicPaths` と `/onvif/*`、ループバックからの時報 PCM のみです。ルートを追加しても公開パスは増やさないでください。
+- 設定を外に返すときは `Controller.PublicConfig()` を使います（パスワードを空にする）。
+- ファイル配信の `source_path` は `config.ResolveMediaPath` でメディアディレクトリ内に限定します。
 
 ### アプリケーションコア (`camera.Controller`)
 - 業務ロジック（検証 → 保存 → ストリーム閉塞 → ワーカー再起動、フォールバックなど）は **必ず `camera.Controller` に置き**、Web ハンドラと MCP ツールはそれを呼ぶだけの薄いアダプタにしてください。両者の挙動がずれるのを防ぎます。
@@ -150,4 +159,5 @@ docker compose up -d --build             # コンテナ起動
 - README のバッジ・イメージ名 `your-org/mockcam` はプレースホルダーです。
 - Windows ではマルチキャスト待受 (`WS-Discovery`) が失敗することがありますが、警告のみで起動は継続します。
 - Windows のローカル環境では `go test -race` が MinGW gcc の警告で失敗することがあります。その場合は `MSYS_NO_PATHCONV=1 docker run --rm -v "C:\path\to\mockcam:/src" -w /src -e GOFLAGS=-buildvcs=false golang:1.26 go test -race ./...` で Linux 上の race 検査を行ってから push してください。
-- `internal/web/static/index.html` は CDN（Tailwind / Alpine.js）に依存するため、オフライン環境では UI のスタイルが崩れます。
+- `/api/docs`（Scalar）だけは CDN を読み込むため、オフライン環境では表示できません。
+- AV1 の RTSP 配信には FFmpeg 8 以降が必要です（Docker イメージは対応）。

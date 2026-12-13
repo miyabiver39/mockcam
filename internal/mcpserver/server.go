@@ -201,12 +201,12 @@ func registerTools(srv *mcp.Server, core *camera.Controller) {
 		Name: "get_config", Title: "Get full configuration", Annotations: readOnly,
 		Description: "The complete settings.json (server, profiles, ptz).",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, config.Config, error) {
-		return nil, core.Config().Get(), nil
+		return nil, core.PublicConfig(), nil
 	})
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "update_server_config", Title: "Update server settings", Annotations: idempotent,
-		Description: "Ports, authentication (digest/basic/none), log level and ONVIF device information. Port changes apply to new workers/connections; a restart is recommended after changing ports.",
+		Description: "Ports, authentication (digest/basic/none; an empty auth_pass keeps the current password), log level and ONVIF device information. Port changes apply to new workers/connections; a restart is recommended after changing ports.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in serverInput) (*mcp.CallToolResult, okOutput, error) {
 		if err := core.UpdateServer(in.Server); err != nil {
 			return nil, okOutput{}, toolErr(err)
@@ -216,7 +216,7 @@ func registerTools(srv *mcp.Server, core *camera.Controller) {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "factory_reset", Title: "Factory reset", Annotations: destructive,
-		Description: "Restores the default configuration (two profiles, admin/admin1234) and restarts every worker.",
+		Description: "Restores the default profiles and PTZ state (credentials are kept) and restarts every worker.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, config.Config, error) {
 		cfg, err := core.FactoryReset()
 		return nil, cfg, toolErr(err)
@@ -396,7 +396,7 @@ func registerResources(srv *mcp.Server, core *camera.Controller) {
 
 	srv.AddResource(&mcp.Resource{URI: uriConfig, Name: "config", Title: "Configuration (settings.json)", MIMEType: "application/json",
 		Description: "The complete current configuration."},
-		jsonResource(uriConfig, func() any { return core.Config().Get() }))
+		jsonResource(uriConfig, func() any { return core.PublicConfig() }))
 
 	srv.AddResource(&mcp.Resource{URI: uriStatus, Name: "status", Title: "Runtime status", MIMEType: "application/json",
 		Description: "Same payload as the get_status tool."},

@@ -207,7 +207,11 @@ func (m *Manager) ResetToDefaults() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	// Credentials survive a reset: restoring the factory password would
+	// reopen a camera that is exposed on a LAN.
+	old := m.cfg.Server
 	m.cfg = DefaultConfig()
+	m.cfg.Server.AuthType, m.cfg.Server.AuthUser, m.cfg.Server.AuthPass = old.AuthType, old.AuthUser, old.AuthPass
 	return m.saveLocked()
 }
 

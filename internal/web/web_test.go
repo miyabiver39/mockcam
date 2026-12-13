@@ -461,7 +461,7 @@ func TestLicensesEndpoint(t *testing.T) {
 		t.Fatalf("expected a full component list, got %d", len(out.Components))
 	}
 	joined := rec.Body.String()
-	for _, want := range []string{"gortsplib", "Alpine.js", "Tailwind", "FFmpeg", "Open JTalk", "tohoku-f01"} {
+	for _, want := range []string{"gortsplib", "FFmpeg", "Open JTalk", "tohoku-f01"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("licenses missing %q", want)
 		}
@@ -633,8 +633,15 @@ func TestServerHandlerServesUIAndAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	// signedIn sends a request with the configured Basic credentials.
+	signedIn := func(method, path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		req.SetBasicAuth("admin", "admin1234")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+	rec := signedIn("GET", "/")
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "MockCam") {
 		t.Fatalf("index: %d", rec.Code)
 	}
@@ -643,8 +650,7 @@ func TestServerHandlerServesUIAndAPI(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("favicon: %d", rec.Code)
 	}
-	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest("GET", "/api/status", nil))
+	rec = signedIn("GET", "/api/status")
 	if rec.Code != 200 {
 		t.Fatalf("api via full handler: %d", rec.Code)
 	}

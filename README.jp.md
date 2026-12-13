@@ -27,7 +27,7 @@ Go による完全静的リンクバイナリと `gortsplib/v5` による 1:N �
   * `GET /api/mjpeg/{token}` は同じフレームを `multipart/x-mixed-replace`（約 5 fps）でストリーミング。`<img>` タグや VMS の MJPEG カメラ入力にそのまま使えます（映像のみ、音声非対応）。
 * **🎞️ テストパターン & オーバーレイ**:
   * 映像ソースは `testsrc2` / `smptebars` / `allrgb` / `mptestsrc` から選択、または動画ファイルをループ再生（`source_mode: "file"`）。
-  * PTS タイムコード（`HH:MM:SS.mmm`）、任意の OSD テキスト、センサーノイズ、VMS の動体検知テスト用の移動バウンディングボックスを重畳可能。
+  * ミリ秒付き ISO 8601 時計、任意の OSD テキスト、センサーノイズ、VMS の動体検知テスト用の移動バウンディングボックスを重畳可能。
 * **⏱️ 時報音声（ビープ / 117 読み上げ）**:
   * 880 Hz ビープ時報（`time_signal`）、無音（`silent`）、ホワイトノイズ（`noise`）、チャイム（`chime`）に加え、**117 時報の音声読み上げ**（`time_signal_ja` / `time_signal_en`）を搭載。
   * 日本語は Open JTalk（tohoku-f01 女声）、英語は espeak-ng / Windows SAPI で合成。10 秒ごとに次の時刻を読み上げ、毎秒「ピ・ポ・ピ・ポ・ピ・ポ・ピ・ピ・ピ／」（880/440 Hz のピップ、880 Hz のマーク音）を鳴らします（放送規格の再現ではなく、聞き心地を優先したデザイン）。
@@ -37,10 +37,11 @@ Go による完全静的リンクバイナリと `gortsplib/v5` による 1:N �
   * **WS-Security UsernameToken**（PasswordDigest / PasswordText）に対応。ONVIF Device Manager や VMS/NVR、`onvif-zeep` が送る SOAP ヘッダー認証を HTTP Basic / Digest と併用できます。
 * **🧭 リアルタイム PTZ 仮想ステートマシン**:
   * メモリ上で Pan/Tilt/Zoom 座標を管理。VMS からの PTZ 操作や Web UI からの操作をリアルタイムに処理。
-  * Web ダッシュボード上の SVG レーダー画面と WebSocket（`/ws`）で双方向リアルタイム同期。
+  * Web ダッシュボードのパッドと WebSocket（`/ws`）で双方向リアルタイム同期。
+  * PTZ は映像にも反映されます（デジタルの拡大・移動。ズームは最大 4 倍）。
   * PTZ プリセットの保存・呼び出し（`settings.json` に永続化。REST API / MCP / ONVIF `SetPreset` / `GotoPreset` で共有）。
 * **💻 ビルドステップ不要の埋め込み Web ダッシュボード**:
-  * Go の `embed` 機能により、単一バイナリ内に Tailwind CSS + Alpine.js ダッシュボードを完全内包。
+  * フレームワークも CDN も使わないダッシュボードを `embed` で内包。閉じたネットワークでも動作し、7 言語に対応。
   * ライブ診断ログ（FFmpeg の stderr を含む）、接続中 RTSP クライアント一覧、設定のエクスポート / ファクトリーリセット、診断情報の一括エクスポート、サードパーティライセンス表示に対応。
 * **📖 OpenAPI 3.1 + Scalar API リファレンス**:
   * 管理 API は [`docs/openapi.yaml`](docs/openapi.yaml) に記述され、`/openapi.yaml` で配信、`/api/docs` で対話的に閲覧できます。
@@ -65,9 +66,12 @@ docker compose up -d
 docker run -d \
   --name mockcam \
   -p 8554:8554 \
+  -p 8000-8001:8000-8001/udp \
   -p 8080:8080 \
   -p 3702:3702/udp \
   -v $(pwd)/config:/config \
+  -v $(pwd)/media:/media \
+  -e MOCKCAM_PASSWORD='choose-a-password' \
   ghcr.io/miyabiver39/mockcam:latest
 ```
 
@@ -95,41 +99,55 @@ go build -o mockcam ./cmd/mockcam
 
 ---
 
+## 🔐 LAN に公開する前に
+
+* **認証**: ダッシュボード、REST API、WebSocket、MCP、スナップショット、RTSP、ONVIF はすべて同じユーザー名とパスワードを使います（`auth_type: none` にした場合を除く）。ブラウザはログイン画面から、API / MCP クライアントは HTTP Basic / Digest で認証します。公開されるのは `/healthz` とログイン画面だけです。
+* **初期パスワード**: 新規インストールではユーザー名 `admin` とランダムなパスワードが作られ、起動ログに 1 回だけ表示されます（`docker compose logs mockcam`）。`MOCKCAM_USER` / `MOCKCAM_PASSWORD` で指定することもできます。以前の版で作った `settings.json` は、そのパスワードのまま使われます。`admin1234` のままだとダッシュボードに警告が出ます。
+* **暗号化なし**: HTTP と RTSP は平文です。信頼できるネットワーク内で使い、インターネットには公開しないでください。
+* **自動検出**: WS-Discovery はマルチキャストのため、Docker のブリッジネットワークからは LAN に届きません。Linux では `docker compose -f compose.lan.yml up -d`（ホストネットワーク）を使ってください。Docker Desktop の場合は ONVIF クライアントにサービスアドレスを手入力します。
+
+| 環境変数 | 用途 |
+|---|---|
+| `MOCKCAM_USER` / `MOCKCAM_PASSWORD` | 新規インストール時の認証情報 |
+| `MOCKCAM_PUBLIC_HOST` | クライアントに通知するホスト名・IP（NAT やコンテナの場合） |
+| `MOCKCAM_PUBLIC_HTTP_PORT` / `MOCKCAM_PUBLIC_RTSP_PORT` | ポートを読み替えて公開するときに通知するポート |
+| `MOCKCAM_RTP_PORT` | RTSP over UDP の RTP ポート（既定 `8000`、RTCP は次の番号）。`0` で UDP を無効化 |
+| `MOCKCAM_MEDIA_DIR` | 映像ファイルを置くディレクトリ（既定 `/media`、Windows は `./media`） |
+| `CONFIG_PATH` | 設定ファイルのパス |
+
+---
+
 ## 📡 接続方法ガイド
 
 ### 1. Web 管理ダッシュボード
-ブラウザで以下の URL を開きます。
+ブラウザで以下の URL を開き、ログインします。
 ```text
 http://localhost:8080
 ```
-* **ステータスパネル**: 稼働時間、接続中の RTSP クライアント数、送出パケット数・ビットレート、稼働プロファイル数を確認。
-* **プロファイル管理**: 解像度、FPS、GOP、ビットレート（CBR/VBR）、テストパターン、OSD テキスト、音声モードを GUI 上で即座に変更・ホットリロード。プロファイルの追加・削除も可能。
-* **PTZ レーダー & プリセット**: 十字キーやスライダーでカメラポインターを動かすと、リアルタイムに連動します。現在位置をプリセットとして保存・呼び出しできます。
-* **ライブプレビュー**: 実際のカメラ出力の MJPEG ストリーム、または一定間隔の JPEG スナップショット。
-* **診断ログ & クライアント一覧**: システムログと FFmpeg の出力をリアルタイム表示、接続中の RTSP セッションを一覧化。
-* **設定のバックアップ / リセット**: `settings.json` のエクスポート、ファクトリーリセット、診断情報（設定・統計・ログ）の一括エクスポート。
-* **ℹ️ 情報**: バージョンとサードパーティライセンス。フッターに **API リファレンス**（Scalar）と **OpenAPI** へのリンク。
+* **モニター**: チャンネル一覧（稼働・異常の表示）、実映像、再生 URL のコピー、PTZ 操作とプリセット、映像・音声・重ね表示の設定。設定は「適用」で該当チャンネルだけがホットリロードされます。FFmpeg が停止を繰り返すと、そのエラー内容が表示されます。
+* **ログ / 接続**: システムログと FFmpeg の出力、接続中の RTSP セッション。
+* **システム**: 認証方式とパスワード、設定と診断データの書き出し、初期化、ライセンス、API リファレンス。
 
 ### 2. VLC / ffplay での直接視聴
 
-デフォルトの認証情報（`admin` / `admin1234`）を指定してストリームを開きます。
+ユーザー名とパスワードを指定してストリームを開きます（`PASSWORD` は自分のパスワードに置き換えてください）。TCP と UDP の両方に対応しています。
 
 ```bash
 # メインストリーム (1080p 30fps CBR)
-ffplay rtsp://admin:admin1234@localhost:8554/live/Profile_1
+ffplay rtsp://admin:PASSWORD@localhost:8554/live/Profile_1
 
 # サブストリーム (720p 15fps VBR)
-ffplay rtsp://admin:admin1234@localhost:8554/live/Profile_2
+ffplay rtsp://admin:PASSWORD@localhost:8554/live/Profile_2
 ```
 
 ### 3. JPEG スナップショット / MJPEG
 
 ```bash
 # 現在の映像を 1 枚の JPEG で取得（RTSP クライアントが見ているものと同じ）
-curl -o snap.jpg http://localhost:8080/api/snapshot/Profile_1
+curl -u admin:PASSWORD -o snap.jpg http://localhost:8080/api/snapshot/Profile_1
 
 # MJPEG ストリーム（約 5 fps）。ブラウザや VMS の「MJPEG カメラ」入力に
-ffplay http://localhost:8080/api/mjpeg/Profile_1
+ffplay http://admin:PASSWORD@localhost:8080/api/mjpeg/Profile_1
 ```
 
 レスポンスヘッダー `X-MockCam-Source` は、エンコーダのフレームなら `live`、ワーカーがまだフレームを出していない間（起動直後や FFmpeg 不在時）は `synthetic` になります。
@@ -141,7 +159,7 @@ ffplay http://localhost:8080/api/mjpeg/Profile_1
    ```text
    http://<Host-IP>:8080/onvif/device_service
    ```
-4. 認証: ユーザー名 `admin`、パスワード `admin1234`。SOAP ヘッダーの WS-Security UsernameToken（ODM や多くの VMS が使用）と HTTP Basic / Digest のどちらでも認証できます。`GetSnapshotUri` は上記の JPEG エンドポイントを返します。
+4. 認証: MockCam のユーザー名とパスワード。SOAP ヘッダーの WS-Security UsernameToken（ODM や多くの VMS が使用）と HTTP Basic / Digest のどちらでも認証できます。`GetSnapshotUri` は上記の JPEG エンドポイントを返します。
 5. `PasswordDigest` トークンはクライアントと MockCam の時刻差が 5 分以内である必要があります。`GetSystemDateAndTime` は認証不要なので、クライアントはまず時刻を同期できます。
 
 ### 5. MCP（AI エージェント）
@@ -151,7 +169,11 @@ Streamable HTTP — MCP クライアントの設定に追加:
 ```json
 {
   "mcpServers": {
-    "mockcam": { "type": "http", "url": "http://localhost:8080/mcp" }
+    "mockcam": {
+      "type": "http",
+      "url": "http://localhost:8080/mcp",
+      "headers": { "Authorization": "Basic <base64 of user:password>" }
+    }
   }
 }
 ```
@@ -185,7 +207,7 @@ stdio — クライアントが MockCam 自体を起動する形（セッショ�
     "onvif_port": 3702,
     "auth_type": "digest",
     "auth_user": "admin",
-    "auth_pass": "admin1234",
+    "auth_pass": "(random on first start)",
     "device_info": {
       "manufacturer": "MockCam Standard",
       "model": "MC-Pro-S",
@@ -208,7 +230,7 @@ stdio — クライアントが MockCam 自体を起動する形（セッショ�
         "bitrate_mode": "CBR",
         "bitrate_limit_kbps": 4000,
         "quality": 5,
-        "show_clock": false,
+        "show_clock": true,
         "enable_noise": false,
         "enable_motion_box": false
       },
@@ -233,7 +255,7 @@ stdio — クライアントが MockCam 自体を起動する形（セッショ�
         "bitrate_mode": "VBR",
         "bitrate_limit_kbps": 1000,
         "quality": 3,
-        "show_clock": false,
+        "show_clock": true,
         "enable_noise": false,
         "enable_motion_box": false
       },
@@ -265,8 +287,8 @@ stdio — クライアントが MockCam 自体を起動する形（セッショ�
 | `rtsp_port` | RTSP サーバー待受ポート | `8554` |
 | `http_port` | Web UI, REST API, SOAP, MCP 待受ポート | `8080` |
 | `onvif_port` | WS-Discovery マルチキャストポート | `3702` |
-| `auth_type` | 認証方式 (`digest`, `basic`, `none`)。RTSP と ONVIF SOAP に共通で適用 | `digest` |
-| `auth_user` / `auth_pass` | 認証ユーザー名 / パスワード | `admin` / `admin1234` |
+| `auth_type` | 認証方式 (`digest`, `basic`, `none`)。RTSP、ONVIF、Web / API / MCP に適用 | `digest` |
+| `auth_user` / `auth_pass` | 認証ユーザー名 / パスワード。API はパスワードを返さない | `admin` / 初回起動時にランダム生成 |
 | `log_level` | ログ出力レベル (`DEBUG`, `INFO`, `WARN`, `ERROR`)。省略時は `INFO` | （省略） |
 | `device_info.*` | ONVIF `GetDeviceInformation` で返すメーカー・モデル・ファームウェア・シリアル・ハードウェア ID。`firmware_version` は常に稼働中の MockCam バージョンに同期される | 上記参照 |
 
@@ -277,8 +299,8 @@ stdio — クライアントが MockCam 自体を起動する形（セッショ�
 | `token` | プロファイル識別子（`[A-Za-z0-9_-]{1,64}`）。RTSP パス `/live/<token>` および ONVIF プロファイルトークンになる | `Profile_1` |
 | `name` | 表示名 | `MainStream-CBR-1080p` |
 | `source_mode` | `generate`（FFmpeg のテストパターン生成）または `file`（動画ファイルをループ再生） | `generate` |
-| `source_path` | `file` モード時の動画ファイルパス（コンテナでは `/media` 配下）。存在しない場合は `generate` にフォールバック | `""` |
-| `video.codec` | 映像コーデック (`H264`, `H265`, `VP9`, `AV1`) | `H264` |
+| `source_path` | `file` モード時の動画ファイル。メディアディレクトリ内に限る（相対パス可）。存在しない場合は `generate` にフォールバック。解像度と FPS はプロファイルの設定に変換される | `""` |
+| `video.codec` | 映像コーデック (`H264`, `H265`, `VP9`, `AV1`)。AV1 は配信側・再生側とも FFmpeg 8 以降などが必要（Docker イメージは対応済み） | `H264` |
 | `video.resolution` | `width` / `height` | `1920x1080` |
 | `video.framerate` | フレームレート (fps) | `30` |
 | `video.gop_size` | GOP 長（キーフレーム間隔） | `30` |
@@ -287,11 +309,11 @@ stdio — クライアントが MockCam 自体を起動する形（セッショ�
 | `video.quality` | 予約項目（現在のエンコード処理では未使用） | `5` |
 | `video.pattern` | テストパターン (`testsrc2`, `smptebars`, `allrgb`, `mptestsrc`)。`generate` モードのみ | `testsrc2` |
 | `video.osd_text` | 左上に重畳する任意の OSD テキスト | `""` |
-| `video.show_clock` | ISO 8601 形式のミリ秒付き時計を画面下部に描画。`osd_text` が空の場合は常に描画 | `false` |
+| `video.show_clock` | ISO 8601 形式のミリ秒付き時計を画面下部に描画 | `true` |
 | `video.enable_noise` | センサーノイズ（グレイン）を付加 | `false` |
 | `video.enable_motion_box` | 動体検知テスト用の赤い移動バウンディングボックスを描画 | `false` |
 | `audio.enabled` | 音声トラックの有無 | `true` |
-| `audio.mode` | 音声モード (`time_signal`: 880Hz ビープ時報, `time_signal_ja` / `time_signal_en`: 117 音声読み上げ + 880Hz 時報音, `silent`: 無音, `noise`: ホワイトノイズ, `chime`: チャイム) | `time_signal` |
+| `audio.mode` | 音声モード (`time_signal`: 880Hz ビープ時報, `time_signal_ja` / `time_signal_en`: 117 音声読み上げ + 時報音, `silent`: 無音, `noise`: ホワイトノイズ, `chime`: チャイム, `source`: ファイルの音声) | `time_signal` |
 | `audio.codec` | 音声コーデック (`AAC`, `G711A`(PCMA), `G711U`(PCMU), `G726`) | `AAC` |
 | `audio.bitrate_kbps` / `audio.sample_rate` | 音声ビットレート (kbps) / サンプリングレート (Hz) | `128` / `44100` |
 
@@ -383,7 +405,7 @@ net.core.wmem_max = 16777216
 
 ### サードパーティライブラリ・データセット
 
-本ソフトウェアには、以下のサードパーティコンポーネントが含まれています。同じ一覧は Web ダッシュボードの「ℹ️ 情報」ボタンおよび `GET /api/licenses` からも参照できます（`internal/licenses` が単一の情報源です）。
+本ソフトウェアには、以下のサードパーティコンポーネントが含まれています。同じ一覧は Web ダッシュボードの「システム」タブおよび `GET /api/licenses` からも参照できます（`internal/licenses` が単一の情報源です）。
 
 | コンポーネント | ライセンス | 著作権者 |
 |---|---|---|
@@ -396,8 +418,6 @@ net.core.wmem_max = 16777216
 | segmentio/encoding, yosida95/uritemplate | MIT / BSD-3-Clause License | Segment.io, Inc. / Kohei YOSHIDA |
 | go.yaml.in/yaml/v3 | MIT / Apache-2.0 License | Kirill Simonov, Canonical Ltd |
 | golang.org/x/net, x/sys, x/sync, x/time, x/oauth2, Go 標準ライブラリ | BSD-3-Clause License | The Go Authors |
-| [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)（Play CDN） | MIT License | Tailwind Labs, Inc. |
-| [Alpine.js](https://github.com/alpinejs/alpine) | MIT License | Caleb Porzio and contributors |
 | [Scalar API Reference](https://github.com/scalar/scalar)（CDN、`/api/docs`） | MIT License | Scalar |
 | [FFmpeg](https://ffmpeg.org/)（外部プロセスとして起動） | GPL-2.0-or-later / LGPL-2.1-or-later | the FFmpeg developers |
 | [espeak-ng](https://github.com/espeak-ng/espeak-ng)（外部プロセスとして起動） | GPL-3.0-or-later | eSpeak NG contributors |
