@@ -58,7 +58,8 @@ type ServerConfig struct {
 	RTSPPort   int              `json:"rtsp_port"`
 	HTTPPort   int              `json:"http_port"`
 	ONVIFPort  int              `json:"onvif_port"`
-	AuthType   string           `json:"auth_type"` // "basic", "digest", or "none"
+	RTPPort    int              `json:"rtp_port,omitempty"` // UDP RTP base port (4 ports), default 8000
+	AuthType   string           `json:"auth_type"`          // "basic", "digest", or "none"
 	AuthUser   string           `json:"auth_user"`
 	AuthPass   string           `json:"auth_pass"`
 	LogLevel   string           `json:"log_level,omitempty"` // "DEBUG", "INFO", "WARN", "ERROR"
@@ -89,6 +90,7 @@ type Config struct {
 	Server   ServerConfig    `json:"server"`
 	Profiles []ProfileConfig `json:"profiles"`
 	PTZ      PTZConfig       `json:"ptz"`
+	ONVIF    ONVIFConfig     `json:"onvif"`
 }
 
 // DefaultConfig returns the default configuration specified in the requirements.

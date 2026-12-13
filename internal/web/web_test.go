@@ -769,3 +769,26 @@ func TestMJPEGStreamsLiveFrames(t *testing.T) {
 		t.Fatalf("second frame = %v", second)
 	}
 }
+
+func TestAlarmEndpoint(t *testing.T) {
+	cfgMgr, err := config.NewManager(filepath.Join(t.TempDir(), "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ptz := onvif.NewPTZController(cfgMgr)
+	srv := NewServer(cfgMgr, auth.NewAuthenticator(cfgMgr), nil, nil, ptz, nil, nil)
+	handler, err := srv.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for body, want := range map[string]int{
+		`{"alarm":"motion","active":true}`: http.StatusOK,
+		`{"alarm":"fire","active":true}`:   http.StatusBadRequest,
+	} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/events/alarm", strings.NewReader(body)))
+		if rec.Code != want {
+			t.Errorf("%s: status %d, want %d: %s", body, rec.Code, want, rec.Body)
+		}
+	}
+}

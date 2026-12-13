@@ -110,6 +110,7 @@ func (h *APIHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/audio/timesignal", h.timeSignalSvc.HandleAudioStream)
 	mux.HandleFunc("/api/ptz", h.handlePTZ)
 	mux.HandleFunc("/api/ptz/presets", h.handlePTZPresets)
+	mux.HandleFunc("/api/events/alarm", h.handleAlarm)
 	mux.HandleFunc("/api/clients", h.handleClients)
 	mux.HandleFunc("/api/logs", h.handleLogs)
 	mux.HandleFunc("/api/diagnostics/export", h.handleDiagnosticsExport)

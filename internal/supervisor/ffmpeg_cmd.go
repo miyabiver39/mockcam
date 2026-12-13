@@ -36,12 +36,17 @@ func BuildFFmpegArgs(profile config.ProfileConfig, rtspPort int, httpPort ...int
 }
 
 // BuildFFmpegArgsWith is BuildFFmpegArgs with explicit ports and preview settings.
-func BuildFFmpegArgsWith(profile config.ProfileConfig, rtspPort, hPort int, preview PreviewOptions) []string {
+func BuildFFmpegArgsWith(profile config.ProfileConfig, rtspPort, hPort int, preview PreviewOptions, overlays ...Overlay) []string {
 	if hPort <= 0 {
 		hPort = 8080
 	}
 
 	var args []string
+	var overlay Overlay
+	if len(overlays) > 0 {
+		overlay = overlays[0]
+	}
+	var fileFilters []string
 
 	// Global options: hide banner, loglevel warning, force timestamp generation & zero input latency
 	args = append(args, "-hide_banner", "-loglevel", "warning", "-fflags", "+genpts+nobuffer")
@@ -58,6 +63,11 @@ func BuildFFmpegArgsWith(profile config.ProfileConfig, rtspPort, hPort int, prev
 
 	if useFile {
 		args = append(args, "-re", "-stream_loop", "-1", "-i", profile.SourcePath)
+		// Scale files to the configured size so the stream matches what ONVIF reports.
+		if w, h := profile.Video.Resolution.Width, profile.Video.Resolution.Height; w > 0 && h > 0 {
+			fileFilters = append(fileFilters, fmt.Sprintf("scale=%d:%d", w, h))
+		}
+		fileFilters = append(fileFilters, overlay.filters()...)
 	} else {
 		fps := profile.Video.Framerate
 		if fps <= 0 {
@@ -112,6 +122,9 @@ func BuildFFmpegArgsWith(profile config.ProfileConfig, rtspPort, hPort int, prev
 			filterParts = append(filterParts, fmt.Sprintf("drawtext=text='%s':x=20:y=20:fontsize=28:fontcolor=cyan:box=1:boxcolor=black@0.6:boxborderw=4", escapedText))
 		}
 
+		// Imaging settings and ONVIF-created OSDs
+		filterParts = append(filterParts, overlay.filters()...)
+
 		// Timestamp normalization filter to avoid discontinuous PTS
 		filterParts = append(filterParts, "setpts=PTS-STARTPTS")
 
@@ -148,19 +161,33 @@ func BuildFFmpegArgsWith(profile config.ProfileConfig, rtspPort, hPort int, prev
 		}
 	}
 
+	if len(fileFilters) > 0 {
+		args = append(args, "-vf", strings.Join(fileFilters, ","))
+	}
+
 	// 3. Video Encoding & GOP
 	gop := profile.Video.GopSize
 	if gop <= 0 {
 		gop = 30
 	}
-	args = append(args, "-g", fmt.Sprintf("%d", gop), "-keyint_min", fmt.Sprintf("%d", gop), "-sc_threshold", "0")
+	vCodec := strings.ToUpper(strings.TrimSpace(profile.Video.Codec))
+	mjpeg := vCodec == "MJPEG" || vCodec == "JPEG"
+	if !mjpeg {
+		args = append(args, "-g", fmt.Sprintf("%d", gop), "-keyint_min", fmt.Sprintf("%d", gop), "-sc_threshold", "0")
+	}
 
 	// Bitrate
 	kbps := profile.Video.BitrateLimitKbps
 	if kbps <= 0 {
 		kbps = 4000
 	}
-	if strings.EqualFold(profile.Video.BitrateMode, "CBR") {
+	if mjpeg {
+		args = append(args,
+			"-b:v", fmt.Sprintf("%dk", kbps),
+			"-maxrate", fmt.Sprintf("%dk", kbps),
+			"-bufsize", fmt.Sprintf("%dk", kbps*2),
+		)
+	} else if strings.EqualFold(profile.Video.BitrateMode, "CBR") {
 		args = append(args,
 			"-b:v", fmt.Sprintf("%dk", kbps),
 			"-minrate", fmt.Sprintf("%dk", kbps),
@@ -177,10 +204,13 @@ func BuildFFmpegArgsWith(profile config.ProfileConfig, rtspPort, hPort int, prev
 	}
 
 	// Video Codec & Flags for zero-latency streaming
-	vCodec := strings.ToUpper(strings.TrimSpace(profile.Video.Codec))
 	switch vCodec {
+	case "MJPEG", "JPEG":
+		// RFC 2435 payloading needs the standard Huffman tables and, for
+		// FFmpeg's packetizer, one quantization table per component pair.
+		args = append(args, "-c:v", "mjpeg", "-huffman", "default", "-pix_fmt", "yuvj420p")
 	case "H265", "HEVC":
-		args = append(args, "-c:v", "libx265", "-preset", "ultrafast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-x265-params", "bframes=0:no-scenecut=1")
+		args = append(args, "-c:v", "libx265", "-preset", "ultrafast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-x265-params", "bframes=0:no-scenecut=1:open-gop=0")
 	case "VP9":
 		args = append(args, "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-pix_fmt", "yuv420p")
 	case "AV1":
@@ -228,7 +258,7 @@ func BuildFFmpegArgsWith(profile config.ProfileConfig, rtspPort, hPort int, prev
 
 	// 6. Optional MJPEG preview side output on stdout (video only, low rate).
 	if preview.Enabled {
-		args = append(args, previewArgs(preview)...)
+		args = append(args, previewArgs(preview, fileFilters...)...)
 	}
 
 	return args
@@ -237,7 +267,7 @@ func BuildFFmpegArgsWith(profile config.ProfileConfig, rtspPort, hPort int, prev
 // previewArgs renders the second output that produces snapshot frames. The
 // first output keeps FFmpeg's automatic stream selection; this one maps the
 // video stream explicitly and drops audio.
-func previewArgs(p PreviewOptions) []string {
+func previewArgs(p PreviewOptions, filters ...string) []string {
 	fps := p.FPS
 	if fps <= 0 {
 		fps = 5
@@ -253,7 +283,7 @@ func previewArgs(p PreviewOptions) []string {
 	return []string{
 		"-map", "0:v:0", "-an",
 		// Keep the aspect ratio, never upscale, keep dimensions even for yuv420.
-		"-vf", fmt.Sprintf("scale=w='min(%d,iw)':h=-2", maxWidth),
+		"-vf", strings.Join(append(append([]string{}, filters...), fmt.Sprintf("scale=w='min(%d,iw)':h=-2", maxWidth)), ","),
 		"-r", fmt.Sprintf("%d", fps),
 		// "-huffman default" forces the standard (ITU-T T.81 Annex K) Huffman
 		// tables in every DHT segment. FFmpeg's mjpeg encoder otherwise emits

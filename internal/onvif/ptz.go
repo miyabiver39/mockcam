@@ -234,6 +234,22 @@ func (c *PTZController) runContinuousLoop(stopChan <-chan struct{}) {
 	}
 }
 
+// StopAfter ends the current continuous move after d unless it was stopped or
+// replaced in the meantime.
+func (c *PTZController) StopAfter(d time.Duration) {
+	c.mu.RLock()
+	move := c.stopChan
+	c.mu.RUnlock()
+	time.AfterFunc(d, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.stopChan == move && c.isMoving {
+			c.stopContinuousMoveLocked()
+			c.notifyListenersLocked()
+		}
+	})
+}
+
 // Stop halts any active continuous movement.
 func (c *PTZController) Stop() {
 	c.mu.Lock()

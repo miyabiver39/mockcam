@@ -28,29 +28,18 @@ func NewMediaHandler(cfgMgr *config.Manager) *MediaHandler {
 // lookupProfile resolves the ProfileToken of a request. An empty token falls
 // back to the first profile (lenient for hand-written clients); an unknown
 // token yields a ter:NoProfile fault as required by the specification.
-func (h *MediaHandler) lookupProfile(body []byte, cfg config.Config) (config.ProfileConfig, error) {
+func (h *MediaHandler) lookupProfile(body []byte, cfg config.Config) (config.MediaProfile, error) {
 	token := extractTagValue(body, "ProfileToken")
-	if token == "" && len(cfg.Profiles) > 0 {
-		return cfg.Profiles[0], nil
+	all := cfg.MediaProfiles()
+	if token == "" && len(all) > 0 {
+		return all[0], nil
 	}
-	for _, p := range cfg.Profiles {
+	for _, p := range all {
 		if p.Token == token {
 			return p, nil
 		}
 	}
-	return config.ProfileConfig{}, senderFault("ter:InvalidArgVal/ter:NoProfile", "The requested profile token does not exist: "+token)
-}
-
-// profileByConfigToken resolves a "<prefix><profile token>" configuration
-// token (VEC_x, VSC_x, AEC_x, ASC_x) to its profile.
-func (h *MediaHandler) profileByConfigToken(body []byte, prefix string, cfg config.Config) (config.ProfileConfig, error) {
-	token := extractTagValue(body, "ConfigurationToken")
-	for _, p := range cfg.Profiles {
-		if prefix+p.Token == token {
-			return p, nil
-		}
-	}
-	return config.ProfileConfig{}, senderFault("ter:InvalidArgVal/ter:NoConfig", "The requested configuration token does not exist: "+token)
+	return config.MediaProfile{}, noProfile(token)
 }
 
 // onvifVideoEncoding maps a MockCam codec name to the tt:VideoEncoding value
@@ -84,7 +73,7 @@ func onvifAudioEncoding(codec string) string {
 func (h *MediaHandler) HandleGetProfiles() string {
 	cfg := h.cfgMgr.Get()
 	var profilesXML strings.Builder
-	for _, p := range cfg.Profiles {
+	for _, p := range cfg.MediaProfiles() {
 		profilesXML.WriteString(h.renderProfileXML("trt:Profiles", p, cfg))
 	}
 	return fmt.Sprintf(`
@@ -114,121 +103,56 @@ func (h *MediaHandler) HandleGetProfile(body []byte) (string, error) {
 	), nil
 }
 
-func renderVideoSourceConfigurationXML(elem string, p config.ProfileConfig) string {
-	return fmt.Sprintf(`
-		<%[1]s token="VSC_%[2]s">
-			<tt:Name>VideoSourceConfig_%[2]s</tt:Name>
-			<tt:UseCount>1</tt:UseCount>
-			<tt:SourceToken>%[3]s</tt:SourceToken>
-			<tt:Bounds x="0" y="0" width="%[4]d" height="%[5]d"/>
-		</%[1]s>`,
-		elem, p.Token, videoSourceToken, p.Video.Resolution.Width, p.Video.Resolution.Height,
-	)
-}
-
-func renderAudioSourceConfigurationXML(elem string, p config.ProfileConfig) string {
-	return fmt.Sprintf(`
-		<%[1]s token="ASC_%[2]s">
-			<tt:Name>AudioSourceConfig_%[2]s</tt:Name>
-			<tt:UseCount>1</tt:UseCount>
-			<tt:SourceToken>%[3]s</tt:SourceToken>
-		</%[1]s>`,
-		elem, p.Token, audioSourceToken,
-	)
-}
-
-func renderVideoEncoderConfigurationXML(elem string, p config.ProfileConfig) string {
+// renderConfig1 renders one Media (ver10) configuration with element name
+// elem. It returns "" for unknown tokens and for configurations Media ver10
+// cannot express (H.265).
+func renderConfig1(cfg config.Config, kind, elem, token string) string {
+	switch kind {
+	case "PTZ", "Metadata":
+		return renderConfig2(cfg, kind, elem, token)
+	case "VideoSource", "AudioSource":
+		return renderConfig2(cfg, kind, elem, token)
+	}
+	p, ok := cfg.ConfigOwner(configPrefixes[kind], token)
+	if !ok {
+		return ""
+	}
+	uses := useCount(cfg, kind, token)
+	if kind == "AudioEncoder" {
+		kbps, khz := audioParams(p.Audio)
+		return fmt.Sprintf(`<%[1]s token="%[2]s"><tt:Name>%[3]s</tt:Name><tt:UseCount>%[4]d</tt:UseCount><tt:Encoding>%[5]s</tt:Encoding><tt:Bitrate>%[6]d</tt:Bitrate><tt:SampleRate>%[7]d</tt:SampleRate>%[8]s<tt:SessionTimeout>PT60S</tt:SessionTimeout></%[1]s>`,
+			elem, token, xmlEscape(configName(cfg, token, "AudioEncoderConfig_"+p.Token)), uses,
+			onvifAudioEncoding(p.Audio.Codec), kbps, khz, multicastXML(cfg, token))
+	}
 	encoding := onvifVideoEncoding(p.Video.Codec)
 	codecDetail := ""
-	if encoding == "H264" {
-		codecDetail = fmt.Sprintf(`
-			<tt:H264>
-				<tt:GovLength>%d</tt:GovLength>
-				<tt:H264Profile>High</tt:H264Profile>
-			</tt:H264>`, p.Video.GopSize)
+	switch encoding {
+	case "H264":
+		codecDetail = fmt.Sprintf(`<tt:H264><tt:GovLength>%d</tt:GovLength><tt:H264Profile>Baseline</tt:H264Profile></tt:H264>`, p.Video.GopSize)
+	case "JPEG":
+	default:
+		return ""
 	}
-	return fmt.Sprintf(`
-		<%[1]s token="VEC_%[2]s">
-			<tt:Name>VideoEncoderConfig_%[2]s</tt:Name>
-			<tt:UseCount>1</tt:UseCount>
-			<tt:Encoding>%[3]s</tt:Encoding>
-			<tt:Resolution>
-				<tt:Width>%[4]d</tt:Width>
-				<tt:Height>%[5]d</tt:Height>
-			</tt:Resolution>
-			<tt:Quality>%.1[6]f</tt:Quality>
-			<tt:RateControl>
-				<tt:FrameRateLimit>%[7]d</tt:FrameRateLimit>
-				<tt:EncodingInterval>1</tt:EncodingInterval>
-				<tt:BitrateLimit>%[8]d</tt:BitrateLimit>
-			</tt:RateControl>%[9]s
-			<tt:Multicast>
-				<tt:Address>
-					<tt:Type>IPv4</tt:Type>
-					<tt:IPv4Address>0.0.0.0</tt:IPv4Address>
-				</tt:Address>
-				<tt:Port>0</tt:Port>
-				<tt:TTL>1</tt:TTL>
-				<tt:AutoStart>false</tt:AutoStart>
-			</tt:Multicast>
-			<tt:SessionTimeout>PT60S</tt:SessionTimeout>
-		</%[1]s>`,
-		elem, p.Token,
-		encoding,
-		p.Video.Resolution.Width, p.Video.Resolution.Height,
-		p.Video.Quality,
-		p.Video.Framerate,
-		p.Video.BitrateLimitKbps,
-		codecDetail,
-	)
+	return fmt.Sprintf(`<%[1]s token="%[2]s"><tt:Name>%[3]s</tt:Name><tt:UseCount>%[4]d</tt:UseCount><tt:Encoding>%[5]s</tt:Encoding><tt:Resolution><tt:Width>%[6]d</tt:Width><tt:Height>%[7]d</tt:Height></tt:Resolution><tt:Quality>%.1[8]f</tt:Quality><tt:RateControl><tt:FrameRateLimit>%[9]d</tt:FrameRateLimit><tt:EncodingInterval>1</tt:EncodingInterval><tt:BitrateLimit>%[10]d</tt:BitrateLimit></tt:RateControl>%[11]s%[12]s<tt:SessionTimeout>PT60S</tt:SessionTimeout></%[1]s>`,
+		elem, token, xmlEscape(configName(cfg, token, "VideoEncoderConfig_"+p.Token)), uses, encoding,
+		p.Video.Resolution.Width, p.Video.Resolution.Height, p.Video.Quality, p.Video.Framerate, p.Video.BitrateLimitKbps,
+		codecDetail, multicastXML(cfg, token))
 }
 
-func renderAudioEncoderConfigurationXML(elem string, p config.ProfileConfig) string {
-	return fmt.Sprintf(`
-		<%[1]s token="AEC_%[2]s">
-			<tt:Name>AudioEncoderConfig_%[2]s</tt:Name>
-			<tt:UseCount>1</tt:UseCount>
-			<tt:Encoding>%[3]s</tt:Encoding>
-			<tt:Bitrate>%[4]d</tt:Bitrate>
-			<tt:SampleRate>%[5]d</tt:SampleRate>
-			<tt:Multicast>
-				<tt:Address>
-					<tt:Type>IPv4</tt:Type>
-					<tt:IPv4Address>0.0.0.0</tt:IPv4Address>
-				</tt:Address>
-				<tt:Port>0</tt:Port>
-				<tt:TTL>1</tt:TTL>
-				<tt:AutoStart>false</tt:AutoStart>
-			</tt:Multicast>
-			<tt:SessionTimeout>PT60S</tt:SessionTimeout>
-		</%[1]s>`,
-		elem, p.Token,
-		onvifAudioEncoding(p.Audio.Codec),
-		p.Audio.BitrateKbps,
-		p.Audio.SampleRate,
-	)
-}
+// media1Kinds are the profile members in tt:Profile schema order.
+var media1Kinds = []string{"VideoSource", "AudioSource", "VideoEncoder", "AudioEncoder", "PTZ", "Metadata"}
 
 // renderProfileXML renders one tt:Profile with the element name elem
 // (trt:Profiles in GetProfiles, trt:Profile in GetProfile).
-func (h *MediaHandler) renderProfileXML(elem string, p config.ProfileConfig, cfg config.Config) string {
+func (h *MediaHandler) renderProfileXML(elem string, m config.MediaProfile, cfg config.Config) string {
 	var buf bytes.Buffer
-	buf.WriteString(fmt.Sprintf(`
-		<%s token="%s" fixed="true">
-			<tt:Name>%s</tt:Name>`, elem, p.Token, xmlEscape(p.Name)))
-	buf.WriteString(renderVideoSourceConfigurationXML("tt:VideoSourceConfiguration", p))
-	if p.Audio.Enabled {
-		buf.WriteString(renderAudioSourceConfigurationXML("tt:AudioSourceConfiguration", p))
+	fmt.Fprintf(&buf, `<%s token="%s" fixed="%t"><tt:Name>%s</tt:Name>`, elem, xmlEscape(m.Token), m.Fixed, xmlEscape(m.Name))
+	for _, kind := range media1Kinds {
+		if token := *profileField(&m, kind); token != "" {
+			buf.WriteString(renderConfig1(cfg, kind, "tt:"+kind+"Configuration", token))
+		}
 	}
-	buf.WriteString(renderVideoEncoderConfigurationXML("tt:VideoEncoderConfiguration", p))
-	if p.Audio.Enabled {
-		buf.WriteString(renderAudioEncoderConfigurationXML("tt:AudioEncoderConfiguration", p))
-	}
-	if cfg.PTZ.Enabled {
-		buf.WriteString(renderPTZConfigurationXML("tt:PTZConfiguration", cfg.PTZ.NodeToken, len(cfg.Profiles)))
-	}
-	buf.WriteString(fmt.Sprintf(`
-		</%s>`, elem))
+	fmt.Fprintf(&buf, `</%s>`, elem)
 	return buf.String()
 }
 
@@ -253,7 +177,11 @@ func (h *MediaHandler) HandleGetStreamUri(body []byte, host string) (string, err
 	if err != nil {
 		return "", err
 	}
-	return renderMediaURIResponse("GetStreamUri", fmt.Sprintf("rtsp://%s:%d/live/%s", host, cfg.Server.RTSPPort, prof.Token)), nil
+	scheme := "rtsp"
+	if extractTagValue(body, "Protocol") == "HTTP" {
+		scheme = "http" // RTSP tunnelled over HTTP on the RTSP port
+	}
+	return renderMediaURIResponse("GetStreamUri", fmt.Sprintf("%s://%s:%d/live/%s", scheme, host, cfg.Server.RTSPPort, prof.Token)), nil
 }
 
 // HandleGetSnapshotUri generates response for GetSnapshotUri.
@@ -263,94 +191,68 @@ func (h *MediaHandler) HandleGetSnapshotUri(body []byte, host string) (string, e
 	if err != nil {
 		return "", err
 	}
-	return renderMediaURIResponse("GetSnapshotUri", fmt.Sprintf("http://%s:%d/api/snapshot/%s", host, cfg.Server.HTTPPort, prof.Token)), nil
+	uri, err := snapshotURI(cfg, prof.Token, host)
+	if err != nil {
+		return "", err
+	}
+	return renderMediaURIResponse("GetSnapshotUri", uri), nil
 }
 
-// HandleGetVideoSourceConfigurations lists one video source configuration per profile.
+// HandleGetVideoSourceConfigurations lists one video source configuration per stream profile.
 func (h *MediaHandler) HandleGetVideoSourceConfigurations() string {
-	cfg := h.cfgMgr.Get()
-	var b strings.Builder
-	for _, p := range cfg.Profiles {
-		b.WriteString(renderVideoSourceConfigurationXML("trt:Configurations", p))
-	}
-	return fmt.Sprintf(`
-		<trt:GetVideoSourceConfigurationsResponse xmlns:trt="%s" xmlns:tt="%s">%s
-		</trt:GetVideoSourceConfigurationsResponse>`, NamespaceMediaWSDL, NamespaceONVIFSchema, b.String())
+	return listConfigurations(h.cfgMgr.Get(), "GetVideoSourceConfigurations", "VideoSource")
 }
 
 // HandleGetVideoSourceConfiguration returns the configuration addressed by ConfigurationToken.
 func (h *MediaHandler) HandleGetVideoSourceConfiguration(body []byte) (string, error) {
 	cfg := h.cfgMgr.Get()
-	p, err := h.profileByConfigToken(body, "VSC_", cfg)
-	if err != nil {
-		return "", err
+	token := extractTagValue(body, "ConfigurationToken")
+	x := renderConfig1(cfg, "VideoSource", "trt:Configuration", token)
+	if x == "" {
+		return "", noConfig(token)
 	}
-	return fmt.Sprintf(`
-		<trt:GetVideoSourceConfigurationResponse xmlns:trt="%s" xmlns:tt="%s">%s
-		</trt:GetVideoSourceConfigurationResponse>`, NamespaceMediaWSDL, NamespaceONVIFSchema,
-		renderVideoSourceConfigurationXML("trt:Configuration", p)), nil
+	return response1("GetVideoSourceConfiguration", x), nil
 }
 
 // HandleGetVideoEncoderConfigurations returns encoder configurations.
 func (h *MediaHandler) HandleGetVideoEncoderConfigurations() string {
-	cfg := h.cfgMgr.Get()
-	var configs strings.Builder
-	for _, p := range cfg.Profiles {
-		configs.WriteString(renderVideoEncoderConfigurationXML("trt:Configurations", p))
-	}
-	return fmt.Sprintf(`
-		<trt:GetVideoEncoderConfigurationsResponse xmlns:trt="%s" xmlns:tt="%s">
-			%s
-		</trt:GetVideoEncoderConfigurationsResponse>`,
-		NamespaceMediaWSDL,
-		NamespaceONVIFSchema,
-		configs.String(),
-	)
+	return listConfigurations(h.cfgMgr.Get(), "GetVideoEncoderConfigurations", "VideoEncoder")
 }
 
 // HandleGetVideoEncoderConfiguration returns the configuration addressed by ConfigurationToken.
 func (h *MediaHandler) HandleGetVideoEncoderConfiguration(body []byte) (string, error) {
 	cfg := h.cfgMgr.Get()
-	p, err := h.profileByConfigToken(body, "VEC_", cfg)
-	if err != nil {
-		return "", err
+	token := extractTagValue(body, "ConfigurationToken")
+	x := renderConfig1(cfg, "VideoEncoder", "trt:Configuration", token)
+	if x == "" {
+		return "", noConfig(token)
 	}
-	return fmt.Sprintf(`
-		<trt:GetVideoEncoderConfigurationResponse xmlns:trt="%s" xmlns:tt="%s">%s
-		</trt:GetVideoEncoderConfigurationResponse>`, NamespaceMediaWSDL, NamespaceONVIFSchema,
-		renderVideoEncoderConfigurationXML("trt:Configuration", p)), nil
+	return response1("GetVideoEncoderConfiguration", x), nil
 }
 
-// HandleGetVideoEncoderConfigurationOptions describes the encoder options.
-// MockCam profiles are fixed, so the options mirror the current settings of
-// the addressed profile / configuration (or the first profile when neither is given).
+// HandleGetVideoEncoderConfigurationOptions describes the encoder options of
+// the addressed configuration or profile (the first one when neither is given).
 func (h *MediaHandler) HandleGetVideoEncoderConfigurationOptions(body []byte) (string, error) {
 	cfg := h.cfgMgr.Get()
-	var p config.ProfileConfig
-	var err error
-	if extractTagValue(body, "ConfigurationToken") != "" {
-		p, err = h.profileByConfigToken(body, "VEC_", cfg)
-	} else {
-		p, err = h.lookupProfile(body, cfg)
-	}
+	p, err := optionsOwner(cfg, requestNode(body), "VEC_", "VideoEncoder")
 	if err != nil {
 		return "", err
 	}
-	w, hgt, fps := p.Video.Resolution.Width, p.Video.Resolution.Height, p.Video.Framerate
-	return fmt.Sprintf(`
-		<trt:GetVideoEncoderConfigurationOptionsResponse xmlns:trt="%s" xmlns:tt="%s">
-			<trt:Options>
-				<tt:QualityRange><tt:Min>0</tt:Min><tt:Max>100</tt:Max></tt:QualityRange>
-				<tt:H264>
-					<tt:ResolutionsAvailable><tt:Width>%d</tt:Width><tt:Height>%d</tt:Height></tt:ResolutionsAvailable>
-					<tt:GovLengthRange><tt:Min>1</tt:Min><tt:Max>300</tt:Max></tt:GovLengthRange>
-					<tt:FrameRateRange><tt:Min>1</tt:Min><tt:Max>%d</tt:Max></tt:FrameRateRange>
-					<tt:EncodingIntervalRange><tt:Min>1</tt:Min><tt:Max>1</tt:Max></tt:EncodingIntervalRange>
-					<tt:H264ProfilesSupported>High</tt:H264ProfilesSupported>
-				</tt:H264>
-			</trt:Options>
-		</trt:GetVideoEncoderConfigurationOptionsResponse>`,
-		NamespaceMediaWSDL, NamespaceONVIFSchema, w, hgt, fps), nil
+	section := func(name, encoding, extraBefore, extraAfter string) string {
+		var b strings.Builder
+		b.WriteString("<tt:" + name + ">")
+		for _, r := range resolutionsFor(p, encoding) {
+			fmt.Fprintf(&b, `<tt:ResolutionsAvailable><tt:Width>%d</tt:Width><tt:Height>%d</tt:Height></tt:ResolutionsAvailable>`, r.Width, r.Height)
+		}
+		b.WriteString(extraBefore + `<tt:FrameRateRange><tt:Min>1</tt:Min><tt:Max>60</tt:Max></tt:FrameRateRange><tt:EncodingIntervalRange><tt:Min>1</tt:Min><tt:Max>1</tt:Max></tt:EncodingIntervalRange>` + extraAfter)
+		b.WriteString("</tt:" + name + ">")
+		return b.String()
+	}
+	return response1("GetVideoEncoderConfigurationOptions",
+		`<trt:Options><tt:QualityRange><tt:Min>0</tt:Min><tt:Max>100</tt:Max></tt:QualityRange>`+
+			section("JPEG", "JPEG", "", "")+
+			section("H264", "H264", `<tt:GovLengthRange><tt:Min>1</tt:Min><tt:Max>300</tt:Max></tt:GovLengthRange>`, `<tt:H264ProfilesSupported>Baseline</tt:H264ProfilesSupported>`)+
+			`</trt:Options>`), nil
 }
 
 // HandleGetVideoSources returns the video sources.
@@ -402,46 +304,159 @@ func (h *MediaHandler) HandleGetAudioSources() string {
 
 // HandleGetAudioSourceConfigurations lists audio source configurations of audio-enabled profiles.
 func (h *MediaHandler) HandleGetAudioSourceConfigurations() string {
-	cfg := h.cfgMgr.Get()
-	var b strings.Builder
-	for _, p := range cfg.Profiles {
-		if p.Audio.Enabled {
-			b.WriteString(renderAudioSourceConfigurationXML("trt:Configurations", p))
-		}
-	}
-	return fmt.Sprintf(`
-		<trt:GetAudioSourceConfigurationsResponse xmlns:trt="%s" xmlns:tt="%s">%s
-		</trt:GetAudioSourceConfigurationsResponse>`, NamespaceMediaWSDL, NamespaceONVIFSchema, b.String())
+	return listConfigurations(h.cfgMgr.Get(), "GetAudioSourceConfigurations", "AudioSource")
 }
 
 // HandleGetAudioEncoderConfigurations lists audio encoder configurations of audio-enabled profiles.
 func (h *MediaHandler) HandleGetAudioEncoderConfigurations() string {
-	cfg := h.cfgMgr.Get()
-	var b strings.Builder
-	for _, p := range cfg.Profiles {
-		if p.Audio.Enabled {
-			b.WriteString(renderAudioEncoderConfigurationXML("trt:Configurations", p))
-		}
-	}
-	return fmt.Sprintf(`
-		<trt:GetAudioEncoderConfigurationsResponse xmlns:trt="%s" xmlns:tt="%s">%s
-		</trt:GetAudioEncoderConfigurationsResponse>`, NamespaceMediaWSDL, NamespaceONVIFSchema, b.String())
+	return listConfigurations(h.cfgMgr.Get(), "GetAudioEncoderConfigurations", "AudioEncoder")
 }
 
 // HandleGetAudioEncoderConfiguration returns the configuration addressed by ConfigurationToken.
 func (h *MediaHandler) HandleGetAudioEncoderConfiguration(body []byte) (string, error) {
 	cfg := h.cfgMgr.Get()
-	p, err := h.profileByConfigToken(body, "AEC_", cfg)
-	if err != nil {
-		return "", err
+	token := extractTagValue(body, "ConfigurationToken")
+	x := renderConfig1(cfg, "AudioEncoder", "trt:Configuration", token)
+	if x == "" {
+		return "", noConfig(token)
 	}
-	if !p.Audio.Enabled {
-		return "", senderFault("ter:InvalidArgVal/ter:NoConfig", "Audio is disabled for profile "+p.Token)
+	return response1("GetAudioEncoderConfiguration", x), nil
+}
+
+func response1(action, inner string) string {
+	return fmt.Sprintf(`<trt:%[1]sResponse xmlns:trt="%[2]s">%[3]s</trt:%[1]sResponse>`, action, NamespaceMediaWSDL, inner)
+}
+
+// listConfigurations renders every configuration of one kind.
+func listConfigurations(cfg config.Config, action, kind string) string {
+	var b strings.Builder
+	for _, token := range configTokens(cfg, kind) {
+		b.WriteString(renderConfig1(cfg, kind, "trt:Configurations", token))
 	}
-	return fmt.Sprintf(`
-		<trt:GetAudioEncoderConfigurationResponse xmlns:trt="%s" xmlns:tt="%s">%s
-		</trt:GetAudioEncoderConfigurationResponse>`, NamespaceMediaWSDL, NamespaceONVIFSchema,
-		renderAudioEncoderConfigurationXML("trt:Configuration", p)), nil
+	return response1(action, b.String())
+}
+
+// media1 handles the operations of the Media service that change profiles
+// and configurations. ok is false for unknown actions.
+func (s *Server) media1(action string, req *node) (resp string, ok bool, err error) {
+	cfg := s.cfgMgr.Get()
+	verbKind := func(prefix, suffix string) (string, bool) {
+		kind, ok1 := strings.CutPrefix(action, prefix)
+		kind, ok2 := strings.CutSuffix(kind, suffix)
+		if !ok1 || !ok2 {
+			return "", false
+		}
+		var m config.MediaProfile
+		return kind, profileField(&m, kind) != nil
+	}
+
+	if kind, match := verbKind("GetCompatible", "Configurations"); match {
+		if _, exists := cfg.MediaProfile(req.str("ProfileToken")); !exists {
+			return "", true, noProfile(req.str("ProfileToken"))
+		}
+		return listConfigurations(cfg, action, kind), true, nil
+	}
+	if kind, match := verbKind("Add", "Configuration"); match {
+		ref := &node{name: "Configuration", kids: []*node{{name: "Type", text: kind}, {name: "Token", text: req.str("ConfigurationToken")}}}
+		if req.str("ConfigurationToken") == "" {
+			return "", true, noConfig("")
+		}
+		err = s.changeProfile(req.str("ProfileToken"), "", []*node{ref}, true)
+		return response1(action, ""), true, err
+	}
+	if kind, match := verbKind("Remove", "Configuration"); match {
+		ref := &node{name: "Configuration", kids: []*node{{name: "Type", text: kind}}}
+		err = s.changeProfile(req.str("ProfileToken"), "", []*node{ref}, false)
+		return response1(action, ""), true, err
+	}
+
+	switch action {
+	case "CreateProfile":
+		var m config.MediaProfile
+		m, err = s.createProfile(cfg, req.str("Name"), req.str("Token"), nil)
+		if err == nil {
+			resp = response1(action, s.mediaHandler.renderProfileXML("trt:Profile", m, s.cfgMgr.Get()))
+		}
+	case "DeleteProfile":
+		err = s.deleteProfile(req.str("ProfileToken"))
+		resp = response1(action, "")
+	case "SetVideoSourceConfiguration", "SetAudioSourceConfiguration":
+		kind := strings.TrimSuffix(strings.TrimPrefix(action, "Set"), "Configuration")
+		err = s.setSourceConfiguration(kind, req.child("Configuration"))
+		resp = response1(action, "")
+	case "SetVideoEncoderConfiguration":
+		c := req.child("Configuration")
+		gov := c.str("H264", "GovLength")
+		err = s.setVideoEncoder(videoChange{
+			token: c.attr("token"), name: c.str("Name"), encoding: c.str("Encoding"), gov: gov,
+			fps: c.str("RateControl", "FrameRateLimit"), bitrate: c.str("RateControl", "BitrateLimit"),
+			width: c.str("Resolution", "Width"), height: c.str("Resolution", "Height"),
+			quality: c.str("Quality"), multicast: c.child("Multicast"),
+		})
+		resp = response1(action, "")
+	case "SetAudioEncoderConfiguration":
+		c := req.child("Configuration")
+		err = s.setAudioEncoder(c.attr("token"), c.str("Name"), c.str("Encoding"), c.str("Bitrate"), c.str("SampleRate"), c.child("Multicast"))
+		resp = response1(action, "")
+	case "SetMetadataConfiguration":
+		err = s.setMetadata(req.child("Configuration"))
+		resp = response1(action, "")
+	case "GetMetadataConfigurations":
+		resp = listConfigurations(cfg, action, "Metadata")
+	case "GetMetadataConfiguration":
+		if t := req.str("ConfigurationToken"); t != config.MetadataConfigToken {
+			return "", true, noConfig(t)
+		}
+		resp = response1(action, renderMetadataConfiguration(cfg, "trt:Configuration"))
+	case "GetAudioSourceConfiguration":
+		t := req.str("ConfigurationToken")
+		x := renderConfig1(cfg, "AudioSource", "trt:Configuration", t)
+		if x == "" {
+			return "", true, noConfig(t)
+		}
+		resp = response1(action, x)
+	case "GetVideoSourceConfigurationOptions":
+		var inner, attrs string
+		inner, attrs, err = videoSourceOptions(cfg, req)
+		resp = response1(action, "<trt:Options"+attrs+">"+inner+"</trt:Options>")
+	case "GetAudioSourceConfigurationOptions":
+		resp = response1(action, "<trt:Options><tt:InputTokensAvailable>"+audioSourceToken+"</tt:InputTokensAvailable></trt:Options>")
+	case "GetAudioEncoderConfigurationOptions":
+		var b strings.Builder
+		b.WriteString("<trt:Options>")
+		for _, o := range audioOptions {
+			encoding := map[string]string{"PCMU": "G711", "G726": "G726", "MP4A-LATM": "AAC"}[o.encoding]
+			if encoding == "" {
+				continue // Media ver10 has a single G711 entry
+			}
+			fmt.Fprintf(&b, `<tt:Options><tt:Encoding>%s</tt:Encoding><tt:BitrateList>%s</tt:BitrateList><tt:SampleRateList>%s</tt:SampleRateList></tt:Options>`,
+				encoding, items(o.bitrates), items(o.rates))
+		}
+		b.WriteString("</trt:Options>")
+		resp = response1(action, b.String())
+	case "GetMetadataConfigurationOptions":
+		resp = response1(action, `<trt:Options><tt:PTZStatusFilterOptions><tt:PanTiltStatusSupported>true</tt:PanTiltStatusSupported><tt:ZoomStatusSupported>true</tt:ZoomStatusSupported><tt:PanTiltPositionSupported>true</tt:PanTiltPositionSupported><tt:ZoomPositionSupported>true</tt:ZoomPositionSupported></tt:PTZStatusFilterOptions></trt:Options>`)
+	case "GetGuaranteedNumberOfVideoEncoderInstances":
+		t := req.str("ConfigurationToken")
+		if _, exists := cfg.ConfigOwner("VSC_", t); !exists {
+			return "", true, noConfig(t)
+		}
+		count := map[string]int{}
+		for _, p := range cfg.Profiles {
+			count[onvifVideoEncoding(p.Video.Codec)]++
+		}
+		resp = response1(action, fmt.Sprintf(`<trt:TotalNumber>%d</trt:TotalNumber><trt:JPEG>%d</trt:JPEG><trt:H264>%d</trt:H264>`,
+			len(cfg.Profiles), count["JPEG"], count["H264"]))
+	case "SetSynchronizationPoint":
+		err = s.syncPoint(req.str("ProfileToken"))
+		resp = response1(action, "")
+	case "StartMulticastStreaming", "StopMulticastStreaming":
+		err = s.multicast(req.str("ProfileToken"), action == "StartMulticastStreaming")
+		resp = response1(action, "")
+	default:
+		return "", false, nil
+	}
+	return resp, true, err
 }
 
 // HandleGetServiceCapabilities reports the Media service capabilities.
@@ -449,8 +464,8 @@ func (h *MediaHandler) HandleGetServiceCapabilities() string {
 	return fmt.Sprintf(`
 		<trt:GetServiceCapabilitiesResponse xmlns:trt="%s">
 			<trt:Capabilities SnapshotUri="true" Rotation="false" VideoSourceMode="false" OSD="false">
-				<trt:ProfileCapabilities MaximumNumberOfProfiles="16"/>
-				<trt:StreamingCapabilities RTPMulticast="false" RTP_TCP="true" RTP_RTSP_TCP="true" NonAggregateControl="false"/>
+				<trt:ProfileCapabilities MaximumNumberOfProfiles="32"/>
+				<trt:StreamingCapabilities RTPMulticast="true" RTP_TCP="true" RTP_RTSP_TCP="true" NonAggregateControl="false"/>
 			</trt:Capabilities>
 		</trt:GetServiceCapabilitiesResponse>`, NamespaceMediaWSDL)
 }

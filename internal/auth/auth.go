@@ -47,7 +47,25 @@ func (a *Authenticator) ValidateBasicCredentials(user, pass string) bool {
 	if !IsAuthEnabled(cfg.Server.AuthType) {
 		return true
 	}
-	return user == cfg.Server.AuthUser && pass == cfg.Server.AuthPass
+	_, want, ok := cfg.UserLevel(user)
+	return ok && pass == want
+}
+
+// PasswordFor returns the password of an account: the configured administrator
+// or a user created through ONVIF.
+func (a *Authenticator) PasswordFor(user string) (string, bool) {
+	cfg := a.cfgManager.Get()
+	_, pass, ok := cfg.UserLevel(user)
+	return pass, ok
+}
+
+// RequestUser returns the account name claimed by the Authorization header.
+// It is only meaningful after CheckHTTP has accepted the request.
+func RequestUser(r *http.Request) string {
+	if user, _, ok := r.BasicAuth(); ok {
+		return user
+	}
+	return ParseDigestAuthorization(r.Header.Get("Authorization"))["username"]
 }
 
 // CheckHTTP validates an incoming HTTP request.
@@ -81,7 +99,8 @@ func (a *Authenticator) CheckHTTP(w http.ResponseWriter, r *http.Request) bool {
 
 	if strings.HasPrefix(strings.ToLower(authHeader), "digest ") {
 		params := ParseDigestAuthorization(authHeader)
-		if !a.digestMgr.ValidateDigest(r.Method, params, cfg.Server.AuthUser, cfg.Server.AuthPass) {
+		_, pass, ok := cfg.UserLevel(params["username"])
+		if !ok || !a.digestMgr.ValidateDigest(r.Method, params, params["username"], pass) {
 			a.sendUnauthorized(w)
 			return false
 		}

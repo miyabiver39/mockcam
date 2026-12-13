@@ -114,3 +114,24 @@ func (h *APIHandler) handleLicenses(w http.ResponseWriter, r *http.Request) {
 		"components": licenses.Components,
 	})
 }
+
+// handleAlarm raises or clears a simulated motion or tamper alarm.
+func (h *APIHandler) handleAlarm(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req struct {
+		Alarm  string `json:"alarm"`
+		Active bool   `json:"active"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid request body: "+err.Error())
+		return
+	}
+	if err := h.core.SetAlarm(req.Alarm, req.Active); err != nil {
+		writeCoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "alarm": req.Alarm, "active": req.Active})
+}

@@ -15,7 +15,7 @@ var tokenPattern = regexp.MustCompile(`^[A-Za-z0-9_\-]{1,64}$`)
 var (
 	validAuthTypes   = []string{"digest", "basic", "none", ""}
 	validSourceModes = []string{"generate", "file", ""}
-	validVideoCodecs = []string{"H264", "H265", "HEVC", "VP9", "AV1", ""}
+	validVideoCodecs = []string{"H264", "H265", "HEVC", "MJPEG", "JPEG", "VP9", "AV1", ""}
 	validAudioCodecs = []string{"AAC", "G711A", "PCMA", "ALAW", "G711U", "PCMU", "MULAW", "G726", "ADPCM_G726", ""}
 	validAudioModes  = []string{"time_signal", "time_signal_ja", "time_signal_en", "silent", "noise", "chime", ""}
 	validPatterns    = []string{"testsrc2", "smptebars", "allrgb", "mptestsrc", ""}
@@ -30,6 +30,9 @@ func oneOf(value string, allowed []string) bool {
 	}
 	return false
 }
+
+// ValidToken reports whether s may be used as a profile token.
+func ValidToken(s string) bool { return tokenPattern.MatchString(s) }
 
 func validPort(p int) bool { return p >= 1 && p <= 65535 }
 
@@ -70,6 +73,12 @@ func ValidateProfile(p ProfileConfig) error {
 	}
 	if !oneOf(v.Codec, validVideoCodecs) {
 		errs = append(errs, fmt.Errorf("video codec %q is not supported", v.Codec))
+	}
+	// RTP/JPEG (RFC 2435) carries dimensions as multiples of 8 up to 2040.
+	if oneOf(v.Codec, []string{"MJPEG", "JPEG"}) {
+		if v.Resolution.Width > 2040 || v.Resolution.Height > 2040 || v.Resolution.Width%8 != 0 || v.Resolution.Height%8 != 0 {
+			errs = append(errs, fmt.Errorf("resolution %dx%d is not supported by MJPEG (multiples of 8, at most 2040)", v.Resolution.Width, v.Resolution.Height))
+		}
 	}
 	if !oneOf(v.Pattern, validPatterns) {
 		errs = append(errs, fmt.Errorf("pattern %q is not supported", v.Pattern))

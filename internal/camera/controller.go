@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"mockcam/internal/config"
+	"mockcam/internal/events"
 	"mockcam/internal/frames"
 	"mockcam/internal/logger"
 	"mockcam/internal/rtsp"
@@ -107,6 +108,7 @@ type Controller struct {
 	ptz    PTZ
 	frames FrameSource
 	logs   *logger.RingLogger
+	events *events.Bus // nil until SetEvents; publishing is then a no-op
 
 	startTime time.Time
 	now       func() time.Time
@@ -274,11 +276,7 @@ func (c *Controller) FactoryReset() (config.Config, error) {
 		return config.Config{}, err
 	}
 	cfg := c.cfg.Get()
-	if c.sup != nil {
-		for _, p := range cfg.Profiles {
-			_ = c.sup.RestartProfile(p.Token)
-		}
-	}
+	c.ApplyFactoryDefault()
 	return cfg, nil
 }
 
@@ -327,12 +325,25 @@ func (c *Controller) CreateProfile(p config.ProfileConfig) error {
 	if c.sup != nil {
 		_ = c.sup.RestartProfile(p.Token)
 	}
+	c.RefreshStreams()
+	c.publishProfileChanged(p.Token)
 	return nil
 }
 
 // UpdateProfile validates and persists a profile, then hot-reloads only its
 // worker. The token argument is authoritative over p.Token.
 func (c *Controller) UpdateProfile(token string, p config.ProfileConfig) error {
+	before, _ := c.cfg.GetProfile(token)
+	if err := c.applyProfile(token, p); err != nil {
+		return err
+	}
+	p.Token = token
+	c.publishConfigurationChanged(before, p)
+	return nil
+}
+
+// applyProfile is UpdateProfile without the change events.
+func (c *Controller) applyProfile(token string, p config.ProfileConfig) error {
 	p.Token = token
 	if err := config.ValidateProfile(p); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalid, err)
@@ -350,6 +361,7 @@ func (c *Controller) UpdateProfile(token string, p config.ProfileConfig) error {
 			log.Printf("[camera] Warning: failed to restart FFmpeg for profile '%s': %v", token, err)
 		}
 	}
+	c.RefreshStreams()
 	return nil
 }
 
@@ -370,6 +382,8 @@ func (c *Controller) DeleteProfile(token string) error {
 	if c.frames != nil {
 		c.frames.Forget(token)
 	}
+	c.RefreshStreams()
+	c.publishProfileChanged(token)
 	return nil
 }
 

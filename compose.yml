@@ -10,6 +10,7 @@ services:
       - "8554:8554"       # RTSP Server
       - "8080:8080"       # Web Dashboard, REST API, SOAP HTTP
       - "3702:3702/udp"   # ONVIF WS-Discovery Multicast
+      - "8000-8003:8000-8003/udp" # RTP/RTCP for RTSP over UDP
     volumes:
       - ./config:/config
       - ./media:/media

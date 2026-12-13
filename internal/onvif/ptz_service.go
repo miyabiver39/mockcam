@@ -69,6 +69,14 @@ func (h *PTZHandler) HandleGetStatus(now time.Time) string {
 func (h *PTZHandler) HandleContinuousMove(body []byte) string {
 	velX, velY, velZ := parsePTZCoords(body, "Velocity")
 	h.ptz.ContinuousMove(velX, velY, velZ)
+	timeout, ok := parseDuration(extractTagValue(body, "Timeout"))
+	if !ok {
+		timeout, ok = parseDuration(h.cfgMgr.Get().ONVIF.PTZTimeout)
+	}
+	if !ok {
+		timeout, _ = parseDuration(ptzDefaultTimeout)
+	}
+	h.ptz.StopAfter(min(timeout, time.Minute))
 	return fmt.Sprintf(`<tptz:ContinuousMoveResponse xmlns:tptz="%s"/>`, NamespacePTZWSDL)
 }
 
@@ -260,9 +268,13 @@ func (h *PTZHandler) HandleGetNode(body []byte) (string, error) {
 		</tptz:GetNodeResponse>`, NamespacePTZWSDL, NamespaceONVIFSchema, h.renderNodeXML(cfg.PTZ.NodeToken)), nil
 }
 
-// renderPTZConfigurationXML renders the shared PTZ configuration with the
-// given element name (tptz:PTZConfiguration or tt:PTZConfiguration).
-func renderPTZConfigurationXML(elem, nodeToken string, useCount int) string {
+// renderPTZConfiguration renders the shared PTZ configuration with the given
+// element name (for example tptz:PTZConfiguration or tt:PTZConfiguration).
+func renderPTZConfiguration(cfg config.Config, elem string) string {
+	timeout := cfg.ONVIF.PTZTimeout
+	if timeout == "" {
+		timeout = ptzDefaultTimeout
+	}
 	return fmt.Sprintf(`
 		<%[1]s token="%[2]s">
 			<tt:Name>%[3]s</tt:Name>
@@ -293,23 +305,30 @@ func renderPTZConfigurationXML(elem, nodeToken string, useCount int) string {
 				</tt:Range>
 			</tt:ZoomLimits>
 		</%[1]s>`,
-		elem, ptzConfigurationToken, ptzConfigurationName, useCount, xmlEscape(nodeToken),
+		elem, ptzConfigurationToken, xmlEscape(configName(cfg, ptzConfigurationToken, ptzConfigurationName)),
+		useCount(cfg, "PTZ", ptzConfigurationToken), xmlEscape(cfg.PTZ.NodeToken),
 		spacePanTiltPosition, spaceZoomPosition,
 		spacePanTiltTranslate, spaceZoomTranslate,
 		spacePanTiltVelocity, spaceZoomVelocity,
 		spacePanTiltSpeed, spaceZoomSpeed,
-		ptzDefaultTimeout,
+		timeout,
 	)
+}
+
+// configurations wraps the shared configuration in a response element.
+func (h *PTZHandler) configurations(action, elem string) string {
+	return fmt.Sprintf(`<tptz:%[1]sResponse xmlns:tptz="%[2]s" xmlns:tt="%[3]s">%[4]s</tptz:%[1]sResponse>`,
+		action, NamespacePTZWSDL, NamespaceONVIFSchema, renderPTZConfiguration(h.cfgMgr.Get(), elem))
 }
 
 // HandleGetConfigurations lists the shared PTZ configuration.
 func (h *PTZHandler) HandleGetConfigurations() string {
-	cfg := h.cfgMgr.Get()
-	return fmt.Sprintf(`
-		<tptz:GetConfigurationsResponse xmlns:tptz="%s" xmlns:tt="%s">%s
-		</tptz:GetConfigurationsResponse>`,
-		NamespacePTZWSDL, NamespaceONVIFSchema,
-		renderPTZConfigurationXML("tptz:PTZConfiguration", cfg.PTZ.NodeToken, len(cfg.Profiles)))
+	return h.configurations("GetConfigurations", "tptz:PTZConfiguration")
+}
+
+// HandleGetCompatibleConfigurations lists the configurations a profile can use.
+func (h *PTZHandler) HandleGetCompatibleConfigurations() string {
+	return h.configurations("GetCompatibleConfigurations", "tptz:PTZConfiguration")
 }
 
 // HandleGetConfiguration returns the configuration addressed by PTZConfigurationToken.
@@ -317,12 +336,7 @@ func (h *PTZHandler) HandleGetConfiguration(body []byte) (string, error) {
 	if tok := extractTagValue(body, "PTZConfigurationToken"); tok != ptzConfigurationToken {
 		return "", senderFault("ter:InvalidArgVal/ter:NoConfig", "No such PTZ configuration: "+tok)
 	}
-	cfg := h.cfgMgr.Get()
-	return fmt.Sprintf(`
-		<tptz:GetConfigurationResponse xmlns:tptz="%s" xmlns:tt="%s">%s
-		</tptz:GetConfigurationResponse>`,
-		NamespacePTZWSDL, NamespaceONVIFSchema,
-		renderPTZConfigurationXML("tptz:PTZConfiguration", cfg.PTZ.NodeToken, len(cfg.Profiles))), nil
+	return h.configurations("GetConfiguration", "tptz:PTZConfiguration"), nil
 }
 
 // HandleGetConfigurationOptions describes the supported spaces and timeouts.
@@ -389,6 +403,6 @@ func (h *PTZHandler) HandleGetConfigurationOptions(body []byte) (string, error) 
 func (h *PTZHandler) HandleGetServiceCapabilities() string {
 	return fmt.Sprintf(`
 		<tptz:GetServiceCapabilitiesResponse xmlns:tptz="%s">
-			<tptz:Capabilities EFlip="false" Reverse="false" GetCompatibleConfigurations="false" MoveStatus="true" StatusPosition="true"/>
+			<tptz:Capabilities EFlip="false" Reverse="false" GetCompatibleConfigurations="true" MoveStatus="true" StatusPosition="true"/>
 		</tptz:GetServiceCapabilitiesResponse>`, NamespacePTZWSDL)
 }

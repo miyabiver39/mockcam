@@ -55,15 +55,24 @@
 ### 1.3 ファクトリーリセット
 `POST /api/config/reset` — 設定を初期状態に戻し、全プロファイルのワーカーを再起動する。
 
-### 1.4 ログ
+### 1.4 アラーム
+`POST /api/events/alarm` — 動体・改ざんアラームを発生 / 解除する。ONVIF のイベント購読者とメタデータストリームに通知される。
+
+```json
+{ "alarm": "motion", "active": true }
+```
+
+`alarm` は `motion` / `too_dark` / `too_bright` / `too_blurry` / `scene_change`。未知の値は `400`。
+
+### 1.5 ログ
 `GET /api/logs` — 直近 200 件のログ（`timestamp`, `level`, `source`, `message`）。
 
 `PUT /api/logs` — `{"level": "DEBUG|INFO|WARN|ERROR"}` でログレベルを変更。
 
-### 1.5 診断バンドル
+### 1.6 診断バンドル
 `GET /api/diagnostics/export` — 設定・統計・ワーカー状態・接続クライアント・PTZ 状態・直近 500 件のログを 1 つの JSON にまとめてダウンロード（`Content-Disposition: attachment`）。
 
-### 1.6 ライセンス情報
+### 1.7 ライセンス情報
 `GET /api/licenses` — アプリケーション情報と、同梱／利用しているサードパーティコンポーネントの一覧。
 
 ```json

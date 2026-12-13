@@ -109,7 +109,8 @@ COPY --from=jtalk-builder /usr/local/voice /usr/local/voice
 RUN mkdir -p /config /media
 VOLUME ["/config", "/media"]
 
-EXPOSE 8554 8080 3702/udp
+# 8000-8003/udp carry RTP/RTCP for RTSP clients that use UDP or multicast.
+EXPOSE 8554 8080 3702/udp 8000-8003/udp
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD wget -q -O /dev/null http://127.0.0.1:8080/api/status || exit 1

@@ -76,6 +76,12 @@ func authorizeRequest(
 		return nil
 	case strings.HasPrefix(lower, "digest "):
 		params := auth.ParseDigestAuthorization(header)
+		// Accounts created through ONVIF may also stream.
+		if lookup, ok := validator.(interface{ PasswordFor(string) (string, bool) }); ok {
+			if pass, found := lookup.PasswordFor(params["username"]); found {
+				expectedUser, expectedPass = params["username"], pass
+			}
+		}
 		method := ""
 		if req != nil {
 			method = string(req.Method)

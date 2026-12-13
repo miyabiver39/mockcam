@@ -10,7 +10,8 @@ MockCam は VMS / NVR の開発・負荷検証用の **仮想ネットワーク�
 |---|---|---|
 | RTSP 配信（1:N ファンアウト、`/live/<token>`） | TCP 8554 | `internal/rtsp` |
 | Web ダッシュボード / REST API / WebSocket (`/ws`) | TCP 8080 | `internal/web` |
-| ONVIF SOAP（Device / Media / PTZ、`/onvif/*_service`） | TCP 8080（同居） | `internal/onvif` |
+| ONVIF SOAP（Device / Media / Media2 / PTZ / Imaging / DeviceIO / Events、`/onvif/*`） | TCP 8080（同居） | `internal/onvif` |
+| RTP/RTCP（UDP・マルチキャスト） | UDP 8000-8003 | `internal/rtsp` |
 | ONVIF WS-Discovery（マルチキャスト `239.255.255.250`） | UDP 3702 | `internal/onvif/discovery.go` |
 
 映像・音声は **FFmpeg サブプロセス**が生成し、ループバック経由で自プロセスの RTSP サーバーへ publish → `gortsplib/v4` の `ServerStream` がクライアントへゼロコピー配信、という構成です。
@@ -29,6 +30,7 @@ internal/
   rtsp/                    gortsplib/v5 ベースの RTSP サーバー（server.go）、認証の純粋関数（auth.go）、統計（stats.go）
   onvif/                   SOAP ディスパッチ (server.go)、Device/Media ハンドラ、PTZ 状態機械 (ptz.go)、WS-Discovery
   timesignal/              117 時報の音声生成（phrase / tones / pcm / tts / service に分割、Runner・Synthesizer で外部プロセスを抽象化）
+  events/                  ONVIF イベントバスとフィルター（通知とメタデータの共通データ）
   frames/                  FFmpeg の MJPEG サイド出力を JPEG に分割（Splitter）し最新フレームを保持（Store）
   camera/                  アプリケーションコア Controller。REST / WebSocket / MCP が共有する業務ロジックと合成プレビュー
   mcpserver/               Model Context Protocol サーバー（公式 go-sdk）。ツール/リソースは Controller の薄いラッパー
@@ -102,7 +104,7 @@ docker compose up -d --build             # コンテナ起動
 ### ONVIF (`onvif`)
 - SOAP のアクション判定は `readSOAPRequest`（`SOAPAction` ヘッダ → Body 先頭要素の順）。新アクションは `handle*Service` の `switch` に追加し、`ActionNotSupported` フォールトを維持します。
 - レスポンス XML は `fmt.Sprintf` によるテンプレート文字列で組み立てられ、名前空間定数は `xml_types.go` にあります。
-- `GetSystemDateAndTime` と `GetCapabilities` は認証不要（ONVIF 仕様上の要件）。それ以外は `auth.CheckHTTP` を通します。
+- 認証不要なのは ONVIF Core で PRE_AUTH に区分される操作のみです（`preAuth`: 全サービスの `GetServiceCapabilities` と Device の 6 操作）。それ以外は認証と権限（`permitted`）を通します。
 - PTZ は `PTZController` がメモリ上の仮想座標（pan/tilt: -1.0〜1.0、zoom: 0.0〜1.0）を保持し、変更時にリスナー通知と設定永続化を非同期で行います。座標は必ず `clamp` してください。
 
 ### アプリケーションコア (`camera.Controller`)

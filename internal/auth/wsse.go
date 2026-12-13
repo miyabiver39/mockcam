@@ -104,7 +104,8 @@ func (a *Authenticator) ValidateUsernameToken(tok UsernameToken, now time.Time) 
 	if !IsAuthEnabled(cfg.Server.AuthType) {
 		return true
 	}
-	return VerifyUsernameToken(tok, cfg.Server.AuthUser, cfg.Server.AuthPass, now)
+	_, pass, ok := cfg.UserLevel(tok.Username)
+	return ok && VerifyUsernameToken(tok, tok.Username, pass, now)
 }
 
 // VerifyUsernameToken is the pure verification used by ValidateUsernameToken.

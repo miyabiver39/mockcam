@@ -3,6 +3,7 @@
 package rtsp
 
 import (
+	"cmp"
 	"fmt"
 	"log"
 	"net"
@@ -14,7 +15,6 @@ import (
 	"github.com/bluenviron/gortsplib/v5/pkg/base"
 	"github.com/bluenviron/gortsplib/v5/pkg/description"
 	"github.com/bluenviron/gortsplib/v5/pkg/format"
-	"github.com/pion/rtcp"
 	"github.com/pion/rtp"
 
 	"mockcam/internal/config"
@@ -29,6 +29,7 @@ type clientSessionRecord struct {
 	remoteIP  string
 	path      string
 	startTime time.Time
+	transport string
 }
 
 // Server handles RTSP streaming and fanout.
@@ -39,8 +40,12 @@ type Server struct {
 	meter      *throughputMeter
 	now        func() time.Time
 
+	metaMu      sync.Mutex // serialises metadata writers
 	mu          sync.RWMutex
-	streams     map[string]*gortsplib.ServerStream
+	streams     map[string]*view   // served streams, by media profile token
+	sources     map[string]*source // active publishers, by stream profile token
+	pushTargets map[string]*net.UDPAddr
+	epoch       time.Time
 	publishers  map[*gortsplib.ServerSession]string
 	readers     map[*gortsplib.ServerSession]*clientSessionRecord
 	connCount   int64
@@ -53,14 +58,17 @@ type Server struct {
 func NewServer(cfgMgr *config.Manager, authenticator CredentialValidator) *Server {
 	now := time.Now
 	return &Server{
-		cfgMgr:     cfgMgr,
-		auth:       authenticator,
-		meter:      newThroughputMeter(now()),
-		now:        now,
-		streams:    make(map[string]*gortsplib.ServerStream),
-		publishers: make(map[*gortsplib.ServerSession]string),
-		readers:    make(map[*gortsplib.ServerSession]*clientSessionRecord),
-		writeQueue: 8192,
+		cfgMgr:      cfgMgr,
+		auth:        authenticator,
+		meter:       newThroughputMeter(now()),
+		now:         now,
+		streams:     make(map[string]*view),
+		sources:     make(map[string]*source),
+		pushTargets: make(map[string]*net.UDPAddr),
+		epoch:       now(),
+		publishers:  make(map[*gortsplib.ServerSession]string),
+		readers:     make(map[*gortsplib.ServerSession]*clientSessionRecord),
+		writeQueue:  8192,
 	}
 }
 
@@ -73,24 +81,41 @@ func (s *Server) Start() error {
 	}
 	s.rtspAddress = fmt.Sprintf(":%d", port)
 
+	rtpPort := cfg.Server.RTPPort
+	if rtpPort <= 0 {
+		rtpPort = 8000
+	}
+	// Besides RTP over TCP and RTSP-over-HTTP tunnelling (same TCP port), offer
+	// RTP over UDP unicast and multicast.
 	s.rtspServer = &gortsplib.Server{
-		Handler:                  s,
-		RTSPAddress:              s.rtspAddress,
-		WriteQueueSize:           s.writeQueue,
-		DisableRTCPSenderReports: true,
+		Handler:           s,
+		RTSPAddress:       s.rtspAddress,
+		WriteQueueSize:    s.writeQueue,
+		UDPRTPAddress:     fmt.Sprintf(":%d", rtpPort),
+		UDPRTCPAddress:    fmt.Sprintf(":%d", rtpPort+1),
+		MulticastIPRange:  "239.0.64.0/24",
+		MulticastRTPPort:  rtpPort + 2,
+		MulticastRTCPPort: rtpPort + 3,
 	}
 
-	log.Printf("[rtsp] Starting RTSP server on %s...", s.rtspAddress)
-	return s.rtspServer.Start()
+	log.Printf("[rtsp] Starting RTSP server on %s (UDP %d-%d)...", s.rtspAddress, rtpPort, rtpPort+3)
+	err := s.rtspServer.Start()
+	if err != nil {
+		log.Printf("[rtsp] Warning: UDP transport unavailable (%v); serving RTP over TCP only", err)
+		s.rtspServer = &gortsplib.Server{Handler: s, RTSPAddress: s.rtspAddress, WriteQueueSize: s.writeQueue}
+		err = s.rtspServer.Start()
+	}
+	return err
 }
 
 // Close gracefully closes the RTSP server and all streams.
 func (s *Server) Close() {
 	s.mu.Lock()
-	for _, stream := range s.streams {
-		stream.Close()
+	for _, v := range s.streams {
+		v.close()
 	}
-	s.streams = make(map[string]*gortsplib.ServerStream)
+	s.streams = make(map[string]*view)
+	s.sources = make(map[string]*source)
 	s.mu.Unlock()
 
 	if s.rtspServer != nil {
@@ -183,12 +208,40 @@ func (s *Server) OnSessionClose(ctx *gortsplib.ServerHandlerOnSessionCloseCtx) {
 
 	if token, ok := s.publishers[ctx.Session]; ok {
 		delete(s.publishers, ctx.Session)
-		if stream, exists := s.streams[token]; exists {
-			stream.Close()
-			delete(s.streams, token)
+		// A replaced publisher going away changes nothing.
+		if src := s.sources[token]; src != nil && src.session == ctx.Session {
+			delete(s.sources, token)
+			s.rebuildLocked()
 			logger.Warnf("rtsp", "Publisher disconnected, stream closed: token='%s'", token)
 		}
 	}
+}
+
+// promote makes a publisher the active source of its token and returns the
+// session it replaces.
+func (s *Server) promote(token string, session *gortsplib.ServerSession, desc *description.Session) *gortsplib.ServerSession {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var old *gortsplib.ServerSession
+	if src := s.sources[token]; src != nil {
+		if src.session == session {
+			return nil
+		}
+		old = src.session
+	}
+	s.sources[token] = &source{session: session, desc: desc}
+	s.rebuildLocked()
+	return old
+}
+
+// lookup returns the served stream of a path.
+func (s *Server) lookup(path string) (*gortsplib.ServerStream, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if v, ok := s.streams[normalizePath(path)]; ok {
+		return v.stream, true
+	}
+	return nil, false
 }
 
 // OnDescribe is called when receiving a DESCRIBE request.
@@ -199,40 +252,29 @@ func (s *Server) OnDescribe(ctx *gortsplib.ServerHandlerOnDescribeCtx) (*base.Re
 		return resp, nil, nil
 	}
 
-	token := normalizePath(ctx.Path)
-	s.mu.RLock()
-	stream, exists := s.streams[token]
-	s.mu.RUnlock()
-
+	stream, exists := s.lookup(ctx.Path)
 	if !exists {
 		return &base.Response{StatusCode: base.StatusNotFound}, nil, nil
 	}
 	return &base.Response{StatusCode: base.StatusOK}, stream, nil
 }
 
-// OnAnnounce is called when a publisher announces a stream.
+// OnAnnounce is called when a publisher announces a stream. A second publisher
+// for a live token waits and takes over with its first video packet.
 func (s *Server) OnAnnounce(ctx *gortsplib.ServerHandlerOnAnnounceCtx) (*base.Response, error) {
 	if resp := s.checkAuth(ctx.Request, true, remoteAddrOf(ctx.Conn)); resp != nil {
 		return resp, nil
 	}
 
 	token := normalizePath(ctx.Path)
-	stream := &gortsplib.ServerStream{
-		Server: s.rtspServer,
-		Desc:   ctx.Description,
-	}
-	if err := stream.Initialize(); err != nil {
-		logger.Errorf("rtsp", "Failed to initialize stream for token='%s': %v", token, err)
-		return &base.Response{StatusCode: base.StatusInternalServerError}, nil
-	}
-
 	s.mu.Lock()
-	if old, exists := s.streams[token]; exists {
-		old.Close()
-	}
-	s.streams[token] = stream
 	s.publishers[ctx.Session] = token
+	_, live := s.sources[token]
 	s.mu.Unlock()
+
+	if !live {
+		s.promote(token, ctx.Session, ctx.Description)
+	}
 
 	logger.Infof("rtsp", "Stream announced: token='%s'", token)
 	return &base.Response{StatusCode: base.StatusOK}, nil
@@ -244,12 +286,11 @@ func (s *Server) OnSetup(ctx *gortsplib.ServerHandlerOnSetupCtx) (*base.Response
 	if ctx.Session.State() == gortsplib.ServerSessionStatePreRecord {
 		return &base.Response{StatusCode: base.StatusOK}, nil, nil
 	}
+	if resp := s.checkAuth(ctx.Request, false, remoteAddrOf(ctx.Conn)); resp != nil {
+		return resp, nil, nil
+	}
 
-	token := normalizePath(ctx.Path)
-	s.mu.RLock()
-	stream, exists := s.streams[token]
-	s.mu.RUnlock()
-
+	stream, exists := s.lookup(ctx.Path)
 	if !exists {
 		return &base.Response{StatusCode: base.StatusNotFound}, nil, nil
 	}
@@ -269,6 +310,11 @@ func (s *Server) OnPlay(ctx *gortsplib.ServerHandlerOnPlayCtx) (*base.Response, 
 		path:      token,
 		startTime: s.now(),
 	}
+	if ctx.Session != nil {
+		if tr := ctx.Session.Transport(); tr != nil {
+			rec.transport = tr.Protocol.String() + "/RTP"
+		}
+	}
 	s.readers[ctx.Session] = rec
 	active := len(s.readers)
 	s.mu.Unlock()
@@ -280,20 +326,35 @@ func (s *Server) OnPlay(ctx *gortsplib.ServerHandlerOnPlayCtx) (*base.Response, 
 // OnRecord is called when a publisher starts publishing.
 func (s *Server) OnRecord(ctx *gortsplib.ServerHandlerOnRecordCtx) (*base.Response, error) {
 	s.mu.RLock()
-	token := s.publishers[ctx.Session]
-	stream := s.streams[token]
+	token, ok := s.publishers[ctx.Session]
 	s.mu.RUnlock()
 
-	if stream == nil {
+	if !ok {
 		return &base.Response{StatusCode: base.StatusBadRequest}, nil
 	}
 
-	ctx.Session.OnPacketRTPAny(func(medi *description.Media, _ format.Format, pkt *rtp.Packet) {
-		s.meter.Record(len(pkt.Payload))
-		_ = stream.WritePacketRTP(medi, pkt)
-	})
-	ctx.Session.OnPacketRTCPAny(func(medi *description.Media, pkt rtcp.Packet) {
-		_ = stream.WritePacketRTCP(medi, pkt)
+	session := ctx.Session
+	desc := session.AnnouncedDescription()
+	session.OnPacketRTPAny(func(medi *description.Media, _ format.Format, pkt *rtp.Packet) {
+		s.mu.RLock()
+		src := s.sources[token]
+		if src != nil && src.session == session {
+			s.meter.Record(len(pkt.Payload))
+			s.forward(token, session, medi.Type, pkt)
+			s.mu.RUnlock()
+			return
+		}
+		s.mu.RUnlock()
+		// A waiting publisher takes over at its first video packet, which a
+		// freshly started encoder always sends as a key frame.
+		if medi.Type == description.MediaTypeVideo {
+			if old := s.promote(token, session, desc); old != nil {
+				old.Close()
+			}
+			s.mu.RLock()
+			s.forward(token, session, medi.Type, pkt)
+			s.mu.RUnlock()
+		}
 	})
 
 	logger.Infof("rtsp", "Publishing started for token='%s'", token)
@@ -305,11 +366,13 @@ func (s *Server) OnRecord(ctx *gortsplib.ServerHandlerOnRecordCtx) (*base.Respon
 func (s *Server) CloseStream(token string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if st, ok := s.streams[token]; ok {
-		st.Close()
+	delete(s.sources, token)
+	if v, ok := s.streams[token]; ok {
+		v.close()
 		delete(s.streams, token)
 		logger.Infof("rtsp", "Stream closed: token='%s'", token)
 	}
+	s.rebuildLocked()
 }
 
 // GetClients returns the list of connected RTSP reader sessions.
@@ -324,7 +387,7 @@ func (s *Server) GetClients() []ClientInfo {
 			ID:        rec.id,
 			RemoteIP:  rec.remoteIP,
 			Path:      rec.path,
-			Transport: "TCP/RTP",
+			Transport: cmp.Or(rec.transport, "TCP/RTP"),
 			Duration:  int64(now.Sub(rec.startTime).Seconds()),
 		})
 	}

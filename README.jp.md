@@ -31,9 +31,11 @@ Go による完全静的リンクバイナリと `gortsplib/v5` による 1:N �
 * **⏱️ 時報音声（ビープ / 117 読み上げ）**:
   * 880 Hz ビープ時報（`time_signal`）、無音（`silent`）、ホワイトノイズ（`noise`）、チャイム（`chime`）に加え、**117 時報の音声読み上げ**（`time_signal_ja` / `time_signal_en`）を搭載。
   * 日本語は Open JTalk（tohoku-f01 女声）、英語は espeak-ng / Windows SAPI で合成。10 秒ごとに次の時刻を読み上げ、毎秒「ピ・ポ・ピ・ポ・ピ・ポ・ピ・ピ・ピ／」（880/440 Hz のピップ、880 Hz のマーク音）を鳴らします（放送規格の再現ではなく、聞き心地を優先したデザイン）。
-* **📡 ONVIF Profile S 完全準拠**:
-  * **WS-Discovery**: UDP 3702（マルチキャスト `239.255.255.250`）による自動検出に対応。
-  * **SOAP サービス群**: Device / Media / PTZ Service（`GetDeviceInformation`、`GetCapabilities`、`GetServices`、`GetNetworkInterfaces`、`GetProfiles`、`GetStreamUri`、`GetSnapshotUri`、エンコーダー/ソース設定、PTZ 移動・ホーム・プリセットなど）。
+* **📡 ONVIF Profile T / Profile S 対応**（適合認定は未取得。[対応表](docs/onvif_profile_t.md) を参照）:
+  * **WS-Discovery**: UDP 3702（マルチキャスト `239.255.255.250`）。Probe / Resolve / Hello / Bye、スコープ設定に対応。
+  * **SOAP サービス群**: Device / Media / Media2 / PTZ / Imaging / DeviceIO / Events（PullPoint とプッシュ通知）。
+  * **ストリーミング**: JPEG / H.264 / H.265 / G.711 / G.726 / AAC を RTP/UDP・RTP/TCP・RTSP over HTTP・マルチキャストで配信。ONVIF メタデータトラックにも対応。
+  * **ONVIF からの設定**: メディアプロファイル、エンコーダー、画質、OSD テキスト（映像に反映）、3 段階の権限を持つユーザー。
   * **WS-Security UsernameToken**（PasswordDigest / PasswordText）に対応。ONVIF Device Manager や VMS/NVR、`onvif-zeep` が送る SOAP ヘッダー認証を HTTP Basic / Digest と併用できます。
 * **🧭 リアルタイム PTZ 仮想ステートマシン**:
   * メモリ上で Pan/Tilt/Zoom 座標を管理。VMS からの PTZ 操作や Web UI からの操作をリアルタイムに処理。
@@ -67,6 +69,7 @@ docker run -d \
   -p 8554:8554 \
   -p 8080:8080 \
   -p 3702:3702/udp \
+  -p 8000-8003:8000-8003/udp \
   -v $(pwd)/config:/config \
   ghcr.io/miyabiver39/mockcam:latest
 ```
@@ -142,7 +145,9 @@ ffplay http://localhost:8080/api/mjpeg/Profile_1
    http://<Host-IP>:8080/onvif/device_service
    ```
 4. 認証: ユーザー名 `admin`、パスワード `admin1234`。SOAP ヘッダーの WS-Security UsernameToken（ODM や多くの VMS が使用）と HTTP Basic / Digest のどちらでも認証できます。`GetSnapshotUri` は上記の JPEG エンドポイントを返します。
-5. `PasswordDigest` トークンはクライアントと MockCam の時刻差が 5 分以内である必要があります。`GetSystemDateAndTime` は認証不要なので、クライアントはまず時刻を同期できます。
+5. イベントは PullPoint または `Subscribe` で受け取れます。`enable_motion_box` が有効な間は動体アラームを模擬発生させ、`POST /api/events/alarm` で動体・改ざんアラームを任意に発生させることもできます。
+6. RTSP を UDP で受信するには `8000-8003/udp` の公開が必要です。マルチキャストは通常 `network_mode: host` が必要です。
+7. `PasswordDigest` トークンはクライアントと MockCam の時刻差が 5 分以内である必要があります。`GetSystemDateAndTime` は認証不要なので、クライアントはまず時刻を同期できます。
 
 ### 5. MCP（AI エージェント）
 
@@ -265,6 +270,7 @@ stdio — クライアントが MockCam 自体を起動する形（セッショ�
 | `rtsp_port` | RTSP サーバー待受ポート | `8554` |
 | `http_port` | Web UI, REST API, SOAP, MCP 待受ポート | `8080` |
 | `onvif_port` | WS-Discovery マルチキャストポート | `3702` |
+| `rtp_port` | RTP/RTCP 用 UDP ポート（ユニキャストとマルチキャストで連続 4 ポート）の先頭 | `8000` |
 | `auth_type` | 認証方式 (`digest`, `basic`, `none`)。RTSP と ONVIF SOAP に共通で適用 | `digest` |
 | `auth_user` / `auth_pass` | 認証ユーザー名 / パスワード | `admin` / `admin1234` |
 | `log_level` | ログ出力レベル (`DEBUG`, `INFO`, `WARN`, `ERROR`)。省略時は `INFO` | （省略） |
@@ -278,7 +284,7 @@ stdio — クライアントが MockCam 自体を起動する形（セッショ�
 | `name` | 表示名 | `MainStream-CBR-1080p` |
 | `source_mode` | `generate`（FFmpeg のテストパターン生成）または `file`（動画ファイルをループ再生） | `generate` |
 | `source_path` | `file` モード時の動画ファイルパス（コンテナでは `/media` 配下）。存在しない場合は `generate` にフォールバック | `""` |
-| `video.codec` | 映像コーデック (`H264`, `H265`, `VP9`, `AV1`) | `H264` |
+| `video.codec` | 映像コーデック (`H264`, `H265`, `MJPEG`（幅と高さは 8 の倍数で 2040 以下）, `VP9`, `AV1`) | `H264` |
 | `video.resolution` | `width` / `height` | `1920x1080` |
 | `video.framerate` | フレームレート (fps) | `30` |
 | `video.gop_size` | GOP 長（キーフレーム間隔） | `30` |
@@ -294,6 +300,10 @@ stdio — クライアントが MockCam 自体を起動する形（セッショ�
 | `audio.mode` | 音声モード (`time_signal`: 880Hz ビープ時報, `time_signal_ja` / `time_signal_en`: 117 音声読み上げ + 880Hz 時報音, `silent`: 無音, `noise`: ホワイトノイズ, `chime`: チャイム) | `time_signal` |
 | `audio.codec` | 音声コーデック (`AAC`, `G711A`(PCMA), `G711U`(PCMU), `G726`) | `AAC` |
 | `audio.bitrate_kbps` / `audio.sample_rate` | 音声ビットレート (kbps) / サンプリングレート (Hz) | `128` / `44100` |
+
+#### `onvif`
+
+ONVIF クライアントが書き込む設定（ユーザー、スコープ、ネットワーク、メディアプロファイル、画質、OSD、メタデータ、マルチキャスト宛先）です。通常は手で編集する必要はありません。ネットワーク設定は仮想で、保存して返すだけでホストには適用されません。
 
 #### `ptz`
 
@@ -372,7 +382,8 @@ net.core.wmem_max = 16777216
 
 * [OpenAPI 3.1 仕様](docs/openapi.yaml) — `/openapi.yaml` で配信、`/api/docs`（Scalar）で閲覧
 * [REST API & WebSocket 仕様書](docs/rest_api.md)
-* [ONVIF Profile S 詳細仕様書](docs/onvif_profile_s.md)
+* [ONVIF Profile T / S 対応表](docs/onvif_profile_t.md)
+* [ONVIF サービス仕様書](docs/onvif_profile_s.md)
 * [AI コーディングエージェント向け開発ガイド](AGENTS.md)（Claude Code は `CLAUDE.md`、GitHub Copilot は `.github/copilot-instructions.md` 経由で参照）
 
 ---
