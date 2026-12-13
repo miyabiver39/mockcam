@@ -14,7 +14,7 @@ MockCam は VMS / NVR の開発・負荷検証用の **仮想ネットワーク�
 | RTP/RTCP（UDP・マルチキャスト） | UDP 8000-8003 | `internal/rtsp` |
 | ONVIF WS-Discovery（マルチキャスト `239.255.255.250`） | UDP 3702 | `internal/onvif/discovery.go` |
 
-映像・音声は **FFmpeg サブプロセス**が生成し、ループバック経由で自プロセスの RTSP サーバーへ publish → `gortsplib/v4` の `ServerStream` がクライアントへゼロコピー配信、という構成です。
+映像・音声は **FFmpeg サブプロセス**が生成し、ループバック経由で自プロセスの RTSP サーバーへ publish → `gortsplib/v5` の `ServerStream` がクライアントへゼロコピー配信、という構成です。
 
 ## 2. リポジトリ構成
 
@@ -36,9 +36,10 @@ internal/
   mcpserver/               Model Context Protocol サーバー（公式 go-sdk）。ツール/リソースは Controller の薄いラッパー
   licenses/                サードパーティ帰属表示の単一情報源（/api/licenses と README に反映）
   web/                     HTTP サーバー (server.go)、REST/WS ハンドラ (api_*.go)、OpenAPI/Scalar (api_docs.go)、埋め込み UI (static/index.html)
-docs/                      openapi.yaml（埋め込まれ /openapi.yaml で配信）、REST API 仕様・ONVIF Profile S 仕様（日本語）
+docs/                      openapi.yaml（埋め込まれ /openapi.yaml で配信）、REST API 仕様・ONVIF サービス仕様・Profile T / S 対応表（日本語）
+test/conformance/          起動中の MockCam を外側から確認する Python スクリプト（使い捨てコンテナ向け、CI では実行しない）
 .agents/skills/            ワークスペーススキル（リリース手順、FFmpeg パイプライン、Web UI i18n）
-.github/workflows/ci.yml   gofmt → go vet → go mod tidy → govulncheck → go test -race → Docker multi-arch ビルド & ghcr.io push
+.github/workflows/ci.yml   gofmt → go vet → go mod tidy → govulncheck → staticcheck（当面は失敗にしない） → go test -race → Docker multi-arch ビルド & ghcr.io push
 Dockerfile / compose.yml   alpine 3.23 + ffmpeg + Open JTalk + espeak-ng ランタイム
 ```
 
@@ -57,9 +58,11 @@ go vet ./...                             # CI と同じ静的検査
 go mod tidy                              # CI では go.mod/go.sum に差分が出ると失敗
 govulncheck ./...                        # 脆弱性スキャン（go install golang.org/x/vuln/cmd/govulncheck@latest）
 go test -race -count=1 ./...             # 単体テスト（FFmpeg 不要。Windows で -race が使えない場合は外す）
+go test ./internal/onvif ./internal/supervisor -run Golden -update   # 意図した変更の後で期待値を作り直す
 docker compose up -d --build             # コンテナ起動
 ```
 
+- **ゴールデンテスト**が ONVIF の全操作の応答（`internal/onvif/testdata/golden/`）、操作ごとの権限（`testdata/permissions.txt`）、代表的なプロファイルの FFmpeg 引数（`internal/supervisor/testdata/ffmpeg_args.txt`）を固定しています。リファクタリングではこれらが変わらないことを確認し、動作を意図して変えた場合は `-update` で作り直して差分をレビューしてください。ONVIF の操作を追加したら `golden_test.go` の `goldenOperations` にも追加します（漏れはテストが検出します）。
 - **テストは FFmpeg 無しで動く**よう設計されています。各層は依存を注入できる形になっており、この性質を壊さないでください。
   - `supervisor`: `WithCommandFactory` でプロセス生成を差し替え（テストはテストバイナリ自身をフェイク FFmpeg として再実行）。
   - `timesignal`: `Runner`（外部コマンド）と `Synthesizer`（TTS）をインターフェース化。`NewServiceWith(synth, clock)` で時刻も注入可能。

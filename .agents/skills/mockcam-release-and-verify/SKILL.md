@@ -17,15 +17,13 @@ When releasing a new version, bump the version string across all required locati
 1. **`internal/config/types.go`**:
    - Update `AppVersion = "X.Y.Z"`
    - `DefaultConfig().Server.DeviceInfo.FirmwareVersion` uses `AppVersion`; existing `settings.json` files are re-synced on load.
-2. **`internal/web/static/index.html`**:
-   - Update the two fallback version strings (`'vX.Y.Z'` in the header badge and the footer).
-3. **`internal/licenses/licenses.go`**:
+2. **`internal/licenses/licenses.go`**:
    - Update `Version` fields when Go modules were bumped (`licenses_test.go` cross-checks go.mod).
-4. **`docs/openapi.yaml`**:
+3. **`docs/openapi.yaml`**:
    - Update `info.version` (`api_docs_test.go` asserts it equals `AppVersion`).
-5. **`README.md`** (English) & **`README.jp.md`** (Japanese) & **`docs/`**:
+4. **`README.md`** (English) & **`README.jp.md`** (Japanese) & **`docs/`**:
    - Keep both READMEs in sync; ensure documented features and version mentions reflect the release.
-6. **Toolchain**: `go.mod` (`go 1.26`), `Dockerfile` (`golang:1.26-alpine`, `alpine:3.22`) and `.github/workflows/ci.yml` (`go-version: '1.26.x'`, Node 24 based actions) must stay consistent.
+5. **Toolchain**: `go.mod` (`go 1.26`), `Dockerfile` (`golang:1.26-alpine`, `alpine:3.23`) and `.github/workflows/ci.yml` (`go-version: '1.26.x'`, Node 24 based actions) must stay consistent.
 
 ## 2. Local Static Analysis & Unit Tests
 
@@ -56,7 +54,7 @@ go test -race -count=1 ./...
 > - `internal/supervisor`: `BuildFFmpegArgs` is a pure function; process lifecycle tests use `WithCommandFactory` with the Go test binary as a fake FFmpeg (helper-process pattern).
 > - `internal/timesignal`: TTS backends take a `Runner` interface; tests use a fake runner that writes a tiny WAV.
 > - `internal/web`: handlers take `StreamSupervisor` / `StreamServer` interfaces; tests use fakes and `httptest`.
-> - `internal/rtsp`: authentication is a pure function (`authorizeRequest`); no RTSP sockets are opened.
+> - `internal/rtsp`: authentication is a pure function (`authorizeRequest`); session tests run over in-memory connections, so no port is bound.
 
 ## 3. Docker Image Build & Verification
 
