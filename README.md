@@ -63,7 +63,6 @@ docker compose up -d
 docker run -d \
   --name mockcam \
   -p 8554:8554 \
-  -p 8000-8001:8000-8001/udp \
   -p 8080:8080 \
   -p 3702:3702/udp \
   -v $(pwd)/config:/config \
@@ -103,7 +102,7 @@ go build -o mockcam ./cmd/mockcam
 | `MOCKCAM_USER` / `MOCKCAM_PASSWORD` | Credentials of a new installation |
 | `MOCKCAM_PUBLIC_HOST` | Host name or IP advertised to clients (NAT, containers) |
 | `MOCKCAM_PUBLIC_HTTP_PORT` / `MOCKCAM_PUBLIC_RTSP_PORT` | Ports advertised when they are mapped to other numbers |
-| `MOCKCAM_RTP_PORT` | RTP port for RTSP over UDP (default `8000`, RTCP is the next one); `0` disables UDP |
+| `MOCKCAM_RTP_PORT` | RTP port for RTSP over UDP (RTCP is the next one); `0` disables UDP. Default `8000`, but `0` in the Docker image |
 | `MOCKCAM_MEDIA_DIR` | Directory holding video files (default `/media`, `./media` on Windows) |
 | `CONFIG_PATH` | Configuration file path |
 
@@ -123,7 +122,7 @@ http://localhost:8080
 
 ### 2. VLC / ffplay
 
-Replace `PASSWORD` with yours. Both TCP and UDP transports work.
+Replace `PASSWORD` with yours. TCP always works. UDP works for a native run and with `compose.lan.yml`; the Docker image disables it by default, so players switch to TCP.
 
 ```bash
 # main stream (1080p 30fps CBR)

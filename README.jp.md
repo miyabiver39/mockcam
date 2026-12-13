@@ -66,7 +66,6 @@ docker compose up -d
 docker run -d \
   --name mockcam \
   -p 8554:8554 \
-  -p 8000-8001:8000-8001/udp \
   -p 8080:8080 \
   -p 3702:3702/udp \
   -v $(pwd)/config:/config \
@@ -111,7 +110,7 @@ go build -o mockcam ./cmd/mockcam
 | `MOCKCAM_USER` / `MOCKCAM_PASSWORD` | 新規インストール時の認証情報 |
 | `MOCKCAM_PUBLIC_HOST` | クライアントに通知するホスト名・IP（NAT やコンテナの場合） |
 | `MOCKCAM_PUBLIC_HTTP_PORT` / `MOCKCAM_PUBLIC_RTSP_PORT` | ポートを読み替えて公開するときに通知するポート |
-| `MOCKCAM_RTP_PORT` | RTSP over UDP の RTP ポート（既定 `8000`、RTCP は次の番号）。`0` で UDP を無効化 |
+| `MOCKCAM_RTP_PORT` | RTSP over UDP の RTP ポート（RTCP は次の番号）。`0` で UDP を無効化。既定は `8000`、Docker イメージでは `0` |
 | `MOCKCAM_MEDIA_DIR` | 映像ファイルを置くディレクトリ（既定 `/media`、Windows は `./media`） |
 | `CONFIG_PATH` | 設定ファイルのパス |
 
@@ -130,7 +129,7 @@ http://localhost:8080
 
 ### 2. VLC / ffplay での直接視聴
 
-ユーザー名とパスワードを指定してストリームを開きます（`PASSWORD` は自分のパスワードに置き換えてください）。TCP と UDP の両方に対応しています。
+ユーザー名とパスワードを指定してストリームを開きます（`PASSWORD` は自分のパスワードに置き換えてください）。TCP は常に使えます。UDP はネイティブ起動と `compose.lan.yml` で使えます。Docker イメージでは既定で無効にしていて、プレイヤーは TCP に切り替わります。
 
 ```bash
 # メインストリーム (1080p 30fps CBR)

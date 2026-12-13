@@ -16,4 +16,5 @@ services:
       - ./media:/media
     environment:
       - TZ=UTC
+      - MOCKCAM_RTP_PORT=8000
       - MOCKCAM_PASSWORD=${MOCKCAM_PASSWORD:-}
