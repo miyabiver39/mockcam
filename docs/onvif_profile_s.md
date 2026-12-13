@@ -150,7 +150,7 @@ ONVIF 経由で PTZ 座標が更新されると、Web ダッシュボードへ W
 pip install onvif-zeep
 python - <<'EOF'
 from onvif import ONVIFCamera
-cam = ONVIFCamera("192.168.10.5", 8080, "admin", "admin1234")
+cam = ONVIFCamera("192.168.10.5", 8080, "admin", "PASSWORD")
 dev = cam.create_devicemgmt_service()
 print(dev.GetDeviceInformation())
 media = cam.create_media_service()

@@ -77,7 +77,7 @@ func (h *DeviceHandler) HandleGetSystemDateAndTime() string {
 // section is only advertised while PTZ is enabled in the configuration.
 func (h *DeviceHandler) HandleGetCapabilities(host string) string {
 	cfg := h.cfgMgr.Get()
-	httpPort := cfg.Server.HTTPPort
+	httpPort := config.PublicHTTPPort(cfg.Server)
 
 	deviceXAddr := fmt.Sprintf("http://%s:%d/onvif/device_service", host, httpPort)
 	mediaXAddr := fmt.Sprintf("http://%s:%d/onvif/media_service", host, httpPort)
@@ -135,7 +135,7 @@ func (h *DeviceHandler) HandleGetCapabilities(host string) string {
 // only listed while PTZ is enabled in the configuration.
 func (h *DeviceHandler) HandleGetServices(host string) string {
 	cfg := h.cfgMgr.Get()
-	httpPort := cfg.Server.HTTPPort
+	httpPort := config.PublicHTTPPort(cfg.Server)
 
 	service := func(ns, path string) string {
 		return fmt.Sprintf(`
@@ -266,7 +266,7 @@ func (h *DeviceHandler) HandleGetNetworkProtocols() string {
 				<tt:Enabled>true</tt:Enabled>
 				<tt:Port>%d</tt:Port>
 			</tds:NetworkProtocols>
-		</tds:GetNetworkProtocolsResponse>`, NamespaceDeviceWSDL, NamespaceONVIFSchema, cfg.Server.HTTPPort, cfg.Server.RTSPPort)
+		</tds:GetNetworkProtocolsResponse>`, NamespaceDeviceWSDL, NamespaceONVIFSchema, config.PublicHTTPPort(cfg.Server), config.PublicRTSPPort(cfg.Server))
 }
 
 // HandleGetDNS reports a static (empty) DNS configuration.

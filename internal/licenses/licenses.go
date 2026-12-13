@@ -94,16 +94,6 @@ var Components = []Component{
 
 	// --- Frontend (loaded from CDN by the embedded dashboard) ---
 	{
-		Name: "Tailwind CSS (Play CDN)", License: "MIT",
-		Copyright: "Copyright (c) Tailwind Labs, Inc.",
-		URL:       "https://github.com/tailwindlabs/tailwindcss", Kind: "frontend",
-	},
-	{
-		Name: "Alpine.js", Version: "3.x", License: "MIT",
-		Copyright: "Copyright (c) 2019-2021 Caleb Porzio and contributors",
-		URL:       "https://github.com/alpinejs/alpine", Kind: "frontend",
-	},
-	{
 		Name: "Scalar API Reference", License: "MIT",
 		Copyright: "Copyright (c) 2023-2026 Scalar",
 		URL:       "https://github.com/scalar/scalar", Kind: "frontend",

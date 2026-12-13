@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"strings"
 	"time"
 
+	"mockcam/internal/auth"
 	"mockcam/internal/config"
 	"mockcam/internal/frames"
 	"mockcam/internal/logger"
@@ -79,6 +81,8 @@ type Status struct {
 	ONVIFPort     int                       `json:"onvif_port"`
 	Workers       []supervisor.WorkerStatus `json:"workers"`
 	Previews      []frames.Info             `json:"previews"`
+	// DefaultPassword warns that the publicly known factory password is in use.
+	DefaultPassword bool `json:"default_password"`
 }
 
 // PTZState is the current virtual position.
@@ -183,6 +187,8 @@ func (c *Controller) Status() Status {
 		ONVIFPort:     cfg.Server.ONVIFPort,
 		Workers:       workers,
 		Previews:      previews,
+
+		DefaultPassword: auth.IsAuthEnabled(cfg.Server.AuthType) && cfg.Server.AuthPass == config.FactoryPassword,
 	}
 }
 
@@ -206,7 +212,7 @@ func (c *Controller) Diagnostics() map[string]any {
 		"export_time":    c.now().Format(time.RFC3339),
 		"version":        config.AppVersion,
 		"uptime_seconds": st.UptimeSeconds,
-		"configuration":  c.cfg.Get(),
+		"configuration":  c.PublicConfig(),
 		"streaming_metrics": map[string]any{
 			"packets_sent":   stats.PacketsSent,
 			"bytes_sent":     stats.BytesSent,
@@ -235,17 +241,18 @@ func (c *Controller) URLs(host string) []StreamURLs {
 	}
 	cred := ""
 	if strings.ToLower(strings.TrimSpace(cfg.Server.AuthType)) != "none" && cfg.Server.AuthType != "" {
-		cred = cfg.Server.AuthUser + ":" + cfg.Server.AuthPass + "@"
+		cred = url.UserPassword(cfg.Server.AuthUser, cfg.Server.AuthPass).String() + "@"
 	}
+	httpPort := config.PublicHTTPPort(cfg.Server)
 	out := make([]StreamURLs, 0, len(cfg.Profiles))
 	for _, p := range cfg.Profiles {
 		out = append(out, StreamURLs{
 			Token:    p.Token,
 			Name:     p.Name,
-			RTSP:     fmt.Sprintf("rtsp://%s%s:%d/live/%s", cred, host, cfg.Server.RTSPPort, p.Token),
-			Snapshot: fmt.Sprintf("http://%s:%d/api/snapshot/%s", host, cfg.Server.HTTPPort, p.Token),
-			MJPEG:    fmt.Sprintf("http://%s:%d/api/mjpeg/%s", host, cfg.Server.HTTPPort, p.Token),
-			ONVIF:    fmt.Sprintf("http://%s:%d/onvif/device_service", host, cfg.Server.HTTPPort),
+			RTSP:     fmt.Sprintf("rtsp://%s%s:%d/live/%s", cred, host, config.PublicRTSPPort(cfg.Server), p.Token),
+			Snapshot: fmt.Sprintf("http://%s:%d/api/snapshot/%s", host, httpPort, p.Token),
+			MJPEG:    fmt.Sprintf("http://%s:%d/api/mjpeg/%s", host, httpPort, p.Token),
+			ONVIF:    fmt.Sprintf("http://%s:%d/onvif/device_service", host, httpPort),
 		})
 	}
 	return out
@@ -253,9 +260,24 @@ func (c *Controller) URLs(host string) []StreamURLs {
 
 // --- configuration ----------------------------------------------------------
 
+// PublicConfig is the configuration with the password removed, for anything
+// that leaves the process (API responses, MCP results, diagnostics).
+func (c *Controller) PublicConfig() config.Config {
+	cfg := c.cfg.Get()
+	cfg.Server.AuthPass = ""
+	return cfg
+}
+
+// Media lists the files available as video sources.
+func (c *Controller) Media() []string { return config.ListMedia() }
+
 // UpdateServer validates and persists the server section and applies the
 // log level immediately.
 func (c *Controller) UpdateServer(srv config.ServerConfig) error {
+	// Clients never receive the password, so an empty one means "unchanged".
+	if srv.AuthPass == "" {
+		srv.AuthPass = c.cfg.Get().Server.AuthPass
+	}
 	if err := config.ValidateServer(srv); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
@@ -273,7 +295,7 @@ func (c *Controller) FactoryReset() (config.Config, error) {
 	if err := c.cfg.ResetToDefaults(); err != nil {
 		return config.Config{}, err
 	}
-	cfg := c.cfg.Get()
+	cfg := c.PublicConfig()
 	if c.sup != nil {
 		for _, p := range cfg.Profiles {
 			_ = c.sup.RestartProfile(p.Token)

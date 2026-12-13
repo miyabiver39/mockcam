@@ -4,9 +4,9 @@
 package supervisor
 
 import (
-	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -51,6 +51,17 @@ func WithPreview(p PreviewOptions) Option {
 	return func(s *Supervisor) { s.preview = p }
 }
 
+// WithFeatures declares what the installed FFmpeg supports.
+func WithFeatures(features Features) Option {
+	return func(s *Supervisor) { s.features = features }
+}
+
+// WithView supplies the current virtual PTZ view. Workers apply it to the
+// picture when they start and again whenever SyncPTZ is called.
+func WithView(view func() View) Option {
+	return func(s *Supervisor) { s.view = view }
+}
+
 // WithTimings overrides the restart/stop delays (mainly to speed up tests).
 func WithTimings(restartDelay, startFailDelay, stopGrace, killGrace time.Duration) Option {
 	return func(s *Supervisor) {
@@ -67,6 +78,10 @@ type WorkerStatus struct {
 	Running  bool   `json:"running"`
 	Restarts int    `json:"restarts"`
 	PID      int    `json:"pid,omitempty"`
+	// Failing reports that FFmpeg exited and has not stayed up since.
+	Failing bool `json:"failing"`
+	// LastError is the tail of FFmpeg's output from the latest crash.
+	LastError string `json:"last_error,omitempty"`
 }
 
 type profileWorker struct {
@@ -79,7 +94,15 @@ type profileWorker struct {
 	proc     *os.Process // set only after a successful Start, guarded by mu
 	stopping bool
 	restarts int
+	started  time.Time
+	lastErr  string
+
+	ptzDirty chan struct{}
 }
+
+// stableAfter is how long a process must run before a previous crash stops
+// counting against its profile.
+const stableAfter = 5 * time.Second
 
 // Supervisor manages FFmpeg subprocesses for all configured profiles.
 type Supervisor struct {
@@ -88,6 +111,8 @@ type Supervisor struct {
 	binary     string
 	frameSink  frames.Sink
 	preview    PreviewOptions
+	view       func() View
+	features   Features
 
 	restartDelay   time.Duration
 	startFailDelay time.Duration
@@ -142,6 +167,8 @@ func (s *Supervisor) startWorkerLocked(profile config.ProfileConfig, rtspPort, h
 		profile: profile,
 		cancel:  workerCancel,
 		done:    make(chan struct{}),
+
+		ptzDirty: make(chan struct{}, 1),
 	}
 	s.workers[profile.Token] = w
 
@@ -174,16 +201,28 @@ func (s *Supervisor) runWorkerLoop(ctx context.Context, w *profileWorker, rtspPo
 		// cmd.Process, so the handle is only published (under mu) afterwards.
 		preview := s.preview
 		preview.Enabled = preview.Enabled && s.frameSink != nil
-		args := BuildFFmpegArgsWith(w.profile, rtspPort, httpPort, preview)
+		view := s.currentView()
+		view.Features = s.features
+		args := BuildFFmpegArgsWith(w.profile, rtspPort, httpPort, preview, view)
 		cmd := s.newCommand(ctx, s.binary, args...)
-		var stderrBuf bytes.Buffer
+		if cmd.Cancel != nil {
+			cmd.Cancel = func() error { return killProcessTree(cmd.Process) }
+		}
+		stderrBuf := &tailBuffer{limit: 4096}
 		cmd.Stdout = nil
 		if preview.Enabled {
 			// exec copies stdout into the splitter and Wait() waits for the copy,
 			// so every frame emitted before exit is delivered.
 			cmd.Stdout = frames.NewSplitter(w.token, s.frameSink)
 		}
-		cmd.Stderr = &stderrBuf
+		cmd.Stderr = stderrBuf
+		var stdin io.WriteCloser
+		if view.Enabled {
+			var err error
+			if stdin, err = cmd.StdinPipe(); err != nil {
+				log.Printf("[supervisor] PTZ control unavailable for profile '%s': %v", w.token, err)
+			}
+		}
 
 		log.Printf("[supervisor] Starting FFmpeg for profile '%s'...", w.token)
 		if err := cmd.Start(); err != nil {
@@ -196,27 +235,105 @@ func (s *Supervisor) runWorkerLoop(ctx context.Context, w *profileWorker, rtspPo
 
 		w.mu.Lock()
 		w.proc = cmd.Process
+		w.started = time.Now()
 		stopRequested := w.stopping
 		w.mu.Unlock()
 		if stopRequested {
 			// A stop raced with the start: terminate the fresh process ourselves.
-			_ = cmd.Process.Kill()
+			_ = killProcessTree(cmd.Process)
+		}
+
+		exited := make(chan struct{})
+		if stdin != nil {
+			width, height := outputSize(w.profile)
+			go s.driveView(w, stdin, ptzParams(view, width, height), width, height, exited)
 		}
 
 		waitErr := cmd.Wait()
+		close(exited)
 
 		w.mu.Lock()
 		stopping := w.stopping
 		w.proc = nil
+		if !stopping && ctx.Err() == nil {
+			w.lastErr = stderrBuf.lastLines(6)
+			if w.lastErr == "" {
+				w.lastErr = exitDescription(waitErr)
+			}
+			if s.features.NoAV1RTP && strings.EqualFold(w.profile.Video.Codec, "AV1") {
+				w.lastErr = "AV1 over RTSP needs FFmpeg 8 or newer; the installed version is older.\n" + w.lastErr
+			}
+		}
 		w.mu.Unlock()
 		if stopping || ctx.Err() != nil {
 			return
 		}
 
 		log.Printf("[supervisor] FFmpeg exited for profile '%s' (%v): %s, restarting...",
-			w.token, exitDescription(waitErr), tailOf(stderrBuf.String(), 500))
+			w.token, exitDescription(waitErr), tailOf(stderrBuf.lastLines(6), 500))
 		if !sleepCtx(ctx, s.restartDelay) {
 			return
+		}
+	}
+}
+
+func (s *Supervisor) currentView() View {
+	if s.view == nil {
+		return View{}
+	}
+	return s.view()
+}
+
+// SyncPTZ tells every worker that the PTZ position changed. It never blocks.
+func (s *Supervisor) SyncPTZ() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, w := range s.workers {
+		select {
+		case w.ptzDirty <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// ptzCommandInterval limits how often commands are written. FFmpeg handles
+// one interactive command per 100 ms, so anything faster would queue up.
+const ptzCommandInterval = 500 * time.Millisecond
+
+// driveView forwards PTZ changes to a running FFmpeg through its interactive
+// filter-command interface on stdin.
+func (s *Supervisor) driveView(w *profileWorker, stdin io.Writer, sent ptzValues, width, height int, exited <-chan struct{}) {
+	for {
+		select {
+		case <-exited:
+			return
+		case <-w.ptzDirty:
+		}
+		next := ptzParams(s.currentView(), width, height)
+		var cmds strings.Builder
+		if next.cropW != sent.cropW {
+			fmt.Fprintf(&cmds, "ccrop@ptz -1 w %d\n", next.cropW)
+		}
+		if next.cropH != sent.cropH {
+			fmt.Fprintf(&cmds, "ccrop@ptz -1 h %d\n", next.cropH)
+		}
+		if next.cropX != sent.cropX {
+			fmt.Fprintf(&cmds, "ccrop@ptz -1 x %s\n", next.cropX)
+		}
+		if next.cropY != sent.cropY {
+			fmt.Fprintf(&cmds, "ccrop@ptz -1 y %s\n", next.cropY)
+		}
+		if cmds.Len() == 0 {
+			continue
+		}
+		if _, err := io.WriteString(stdin, cmds.String()); err != nil {
+			return
+		}
+		sent = next
+		select {
+		case <-exited:
+			return
+		case <-time.After(ptzCommandInterval):
 		}
 	}
 }
@@ -269,7 +386,7 @@ func (s *Supervisor) stopWorker(w *profileWorker) {
 		case <-w.done:
 			return
 		case <-time.After(s.stopGrace):
-			_ = proc.Kill()
+			_ = killProcessTree(proc)
 		}
 	}
 
@@ -308,6 +425,10 @@ func (s *Supervisor) Status() []WorkerStatus {
 			st.Running = true
 			st.PID = w.proc.Pid
 		}
+		if w.lastErr != "" && (w.proc == nil || time.Since(w.started) < stableAfter) {
+			st.Failing = true
+			st.LastError = w.lastErr
+		}
 		w.mu.Unlock()
 		out = append(out, st)
 	}
@@ -340,6 +461,38 @@ func exitDescription(err error) string {
 		return "exit 0"
 	}
 	return err.Error()
+}
+
+// tailBuffer keeps the last limit bytes written to it, so a long-running
+// FFmpeg cannot grow the log buffer without bound.
+type tailBuffer struct {
+	limit int
+	data  []byte
+}
+
+func (b *tailBuffer) Write(p []byte) (int, error) {
+	b.data = append(b.data, p...)
+	if len(b.data) > b.limit {
+		b.data = append(b.data[:0], b.data[len(b.data)-b.limit:]...)
+	}
+	return len(p), nil
+}
+
+// lastLines returns up to n meaningful lines, skipping the replies FFmpeg
+// prints for interactive filter commands.
+func (b *tailBuffer) lastLines(n int) string {
+	var keep []string
+	for _, line := range strings.Split(string(b.data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "Enter command:") || strings.HasPrefix(line, "Command reply") {
+			continue
+		}
+		keep = append(keep, line)
+	}
+	if len(keep) > n {
+		keep = keep[len(keep)-n:]
+	}
+	return strings.Join(keep, "\n")
 }
 
 func tailOf(s string, n int) string {

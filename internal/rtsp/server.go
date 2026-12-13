@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +31,21 @@ type clientSessionRecord struct {
 	remoteIP  string
 	path      string
 	startTime time.Time
+	transport string
+}
+
+func transportName(session *gortsplib.ServerSession) string {
+	if session != nil {
+		if t := session.Transport(); t != nil {
+			switch t.Protocol {
+			case gortsplib.ProtocolUDP:
+				return "UDP/RTP"
+			case gortsplib.ProtocolUDPMulticast:
+				return "UDP multicast"
+			}
+		}
+	}
+	return "TCP/RTP"
 }
 
 // Server handles RTSP streaming and fanout.
@@ -73,15 +90,43 @@ func (s *Server) Start() error {
 	}
 	s.rtspAddress = fmt.Sprintf(":%d", port)
 
+	// Sender reports are generated per reader so that players can keep audio
+	// and video in sync.
 	s.rtspServer = &gortsplib.Server{
-		Handler:                  s,
-		RTSPAddress:              s.rtspAddress,
-		WriteQueueSize:           s.writeQueue,
-		DisableRTCPSenderReports: true,
+		Handler:        s,
+		RTSPAddress:    s.rtspAddress,
+		WriteQueueSize: s.writeQueue,
 	}
 
 	log.Printf("[rtsp] Starting RTSP server on %s...", s.rtspAddress)
+
+	rtpPort := udpRTPPort()
+	if rtpPort > 0 {
+		s.rtspServer.UDPRTPAddress = fmt.Sprintf(":%d", rtpPort)
+		s.rtspServer.UDPRTCPAddress = fmt.Sprintf(":%d", rtpPort+1)
+		err := s.rtspServer.Start()
+		if err == nil {
+			log.Printf("[rtsp] UDP transport on ports %d-%d", rtpPort, rtpPort+1)
+			return nil
+		}
+		log.Printf("[rtsp] UDP transport unavailable (%v); serving TCP only", err)
+		s.rtspServer = &gortsplib.Server{Handler: s, RTSPAddress: s.rtspAddress, WriteQueueSize: s.writeQueue}
+	}
 	return s.rtspServer.Start()
+}
+
+// udpRTPPort is the even port of the RTP/RTCP pair used for UDP readers.
+// MOCKCAM_RTP_PORT overrides it; 0 disables UDP.
+func udpRTPPort() int {
+	v := os.Getenv("MOCKCAM_RTP_PORT")
+	if v == "" {
+		return 8000
+	}
+	port, err := strconv.Atoi(v)
+	if err != nil || port <= 0 || port > 65534 || port%2 != 0 {
+		return 0
+	}
+	return port
 }
 
 // Close gracefully closes the RTSP server and all streams.
@@ -195,7 +240,11 @@ func (s *Server) OnSessionClose(ctx *gortsplib.ServerHandlerOnSessionCloseCtx) {
 func (s *Server) OnDescribe(ctx *gortsplib.ServerHandlerOnDescribeCtx) (*base.Response, *gortsplib.ServerStream, error) {
 	remoteAddr := remoteAddrOf(ctx.Conn)
 	if resp := s.checkAuth(ctx.Request, false, remoteAddr); resp != nil {
-		logger.Warnf("rtsp", "Unauthorized DESCRIBE from %s for path '%s'", remoteAddr, ctx.Path)
+		// A first request without credentials is the normal start of the
+		// challenge; only rejected credentials are worth a warning.
+		if len(ctx.Request.Header["Authorization"]) > 0 {
+			logger.Warnf("rtsp", "Rejected credentials on DESCRIBE from %s for path '%s'", remoteAddr, ctx.Path)
+		}
 		return resp, nil, nil
 	}
 
@@ -268,6 +317,7 @@ func (s *Server) OnPlay(ctx *gortsplib.ServerHandlerOnPlayCtx) (*base.Response, 
 		remoteIP:  remoteIP,
 		path:      token,
 		startTime: s.now(),
+		transport: transportName(ctx.Session),
 	}
 	s.readers[ctx.Session] = rec
 	active := len(s.readers)
@@ -324,7 +374,7 @@ func (s *Server) GetClients() []ClientInfo {
 			ID:        rec.id,
 			RemoteIP:  rec.remoteIP,
 			Path:      rec.path,
-			Transport: "TCP/RTP",
+			Transport: rec.transport,
 			Duration:  int64(now.Sub(rec.startTime).Seconds()),
 		})
 	}
