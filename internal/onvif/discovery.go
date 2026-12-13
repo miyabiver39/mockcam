@@ -1,14 +1,18 @@
 package onvif
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"fmt"
 	"log"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/google/uuid"
 	"golang.org/x/net/ipv4"
@@ -23,15 +27,19 @@ type DiscoveryServer struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+
+	instance int64
+	sequence atomic.Uint64
 }
 
 // NewDiscoveryServer creates a new WS-Discovery listener.
 func NewDiscoveryServer(cfgMgr *config.Manager) *DiscoveryServer {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &DiscoveryServer{
-		cfgMgr: cfgMgr,
-		ctx:    ctx,
-		cancel: cancel,
+		cfgMgr:   cfgMgr,
+		ctx:      ctx,
+		cancel:   cancel,
+		instance: time.Now().Unix(),
 	}
 }
 
@@ -62,6 +70,7 @@ func (d *DiscoveryServer) Start() error {
 	}()
 
 	log.Printf("[onvif] WS-Discovery listening on 239.255.255.250:%d", port)
+	d.Announce(true)
 	return nil
 }
 
@@ -84,8 +93,9 @@ func joinInterfaces(conn *net.UDPConn, group net.IP) {
 	}
 }
 
-// Close stops the WS-Discovery server.
+// Close says Bye and stops the WS-Discovery server.
 func (d *DiscoveryServer) Close() {
+	d.Announce(false)
 	d.cancel()
 	if d.conn != nil {
 		_ = d.conn.Close()
@@ -114,8 +124,9 @@ func (d *DiscoveryServer) listenLoop() {
 		}
 
 		payload := buf[:n]
-		if d.isProbe(payload) {
-			go d.handleProbe(payload, src)
+		if d.isProbe(payload) || isResolve(payload) {
+			// The read buffer is reused, so the handler gets its own copy.
+			go d.handleProbe(bytes.Clone(payload), src)
 		}
 	}
 }
@@ -131,12 +142,23 @@ func IsProbe(data []byte) bool {
 
 func (d *DiscoveryServer) handleProbe(data []byte, src *net.UDPAddr) {
 	cfg := d.cfgMgr.Get()
-	localIP := os.Getenv(config.PublicHostEnv)
-	if localIP == "" {
-		localIP = getOutboundIP(src.IP)
+	if !discoverable(cfg) {
+		return
 	}
+	localIP := advertisedIP(src.IP)
 
-	fullPayload, err := BuildProbeMatches(data, localIP, cfg)
+	var fullPayload []byte
+	var err error
+	switch {
+	case isResolve(data):
+		if fullPayload = buildResolveMatches(data, localIP, cfg); fullPayload == nil {
+			return
+		}
+	case probeMatches(data, cfg):
+		fullPayload, err = BuildProbeMatches(data, localIP, cfg)
+	default:
+		return
+	}
 	if err != nil {
 		log.Printf("[onvif] Failed to build ProbeMatches: %v", err)
 		return
@@ -146,7 +168,7 @@ func (d *DiscoveryServer) handleProbe(data []byte, src *net.UDPAddr) {
 		log.Printf("[onvif] Failed to send ProbeMatches to %s: %v", src.String(), err)
 		return
 	}
-	log.Printf("[onvif] Sent ProbeMatches to %s (XAddrs: http://%s:%d/onvif/device_service)", src.String(), localIP, config.PublicHTTPPort(cfg.Server))
+	log.Printf("[onvif] Sent discovery reply to %s (XAddrs: http://%s:%d/onvif/device_service)", src.String(), localIP, config.PublicHTTPPort(cfg.Server))
 }
 
 // ProbeMessageID extracts the WS-Addressing MessageID from a Probe so the
@@ -178,14 +200,9 @@ func BuildProbeMatches(probe []byte, localIP string, cfg config.Config) ([]byte,
 	resp.Header.WsaRelatesTo = ProbeMessageID(probe)
 	resp.Header.WsaTo = "http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous"
 
-	scopes := "onvif://www.onvif.org/type/NetworkVideoTransmitter " +
-		"onvif://www.onvif.org/name/MockCam " +
-		"onvif://www.onvif.org/hardware/" + cfg.Server.DeviceInfo.Model + " " +
-		"onvif://www.onvif.org/location/any"
-
 	item := ProbeMatchItem{
 		Types:           "dn:NetworkVideoTransmitter tds:Device",
-		Scopes:          scopes,
+		Scopes:          scopeList(cfg),
 		XAddrs:          xAddr,
 		MetadataVersion: 1,
 	}
@@ -199,11 +216,114 @@ func BuildProbeMatches(probe []byte, localIP string, cfg config.Config) ([]byte,
 	return append([]byte(xml.Header), respBytes...), nil
 }
 
+const (
+	nsDiscovery  = "http://schemas.xmlsoap.org/ws/2005/04/discovery"
+	nsAddressing = "http://schemas.xmlsoap.org/ws/2004/08/addressing"
+)
+
+func discoverable(cfg config.Config) bool { return cfg.ONVIF.DiscoveryMode != "NonDiscoverable" }
+
+func scopeList(cfg config.Config) string {
+	fixed, configurable := scopes(cfg)
+	return strings.Join(append(fixed, configurable...), " ")
+}
+
+func endpointAddress(cfg config.Config) string {
+	return "urn:uuid:" + DeviceUUID(cfg.Server.DeviceInfo.SerialNumber)
+}
+
+func isResolve(data []byte) bool {
+	return bytes.Contains(data, []byte(nsDiscovery+"/Resolve<"))
+}
+
+// scopeMatches applies RFC 3986 segment prefix matching.
+func scopeMatches(wanted, have string) bool {
+	wanted = strings.TrimSuffix(wanted, "/")
+	return have == wanted || strings.HasPrefix(have, wanted+"/")
+}
+
+// probeMatches reports whether the device satisfies the Types and Scopes of a
+// Probe. A probe that cannot be parsed matches, for lenient clients.
+func probeMatches(probe []byte, cfg config.Config) bool {
+	var env ProbeEnvelope
+	if err := xml.Unmarshal(probe, &env); err != nil {
+		return true
+	}
+	for _, t := range strings.Fields(env.Body.Probe.Types) {
+		local := t[strings.LastIndex(t, ":")+1:]
+		if local != "NetworkVideoTransmitter" && local != "Device" {
+			return false
+		}
+	}
+	have := strings.Fields(scopeList(cfg))
+	for _, wanted := range strings.Fields(env.Body.Probe.Scopes) {
+		if !slices.ContainsFunc(have, func(h string) bool { return scopeMatches(wanted, h) }) {
+			return false
+		}
+	}
+	return true
+}
+
+func discoveryMessage(action, to, relatesTo, sequence, body string) []byte {
+	if relatesTo != "" {
+		relatesTo = "<a:RelatesTo>" + xmlEscape(relatesTo) + "</a:RelatesTo>"
+	}
+	return []byte(fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?><s:Envelope xmlns:s="%s" xmlns:a="%s" xmlns:d="%s" xmlns:dn="%s" xmlns:tds="%s"><s:Header><a:Action>%s/%s</a:Action><a:MessageID>urn:uuid:%s</a:MessageID><a:To>%s</a:To>%s%s</s:Header><s:Body>%s</s:Body></s:Envelope>`,
+		NamespaceSOAPEnv, nsAddressing, nsDiscovery, NamespaceNetworkWSDL, NamespaceDeviceWSDL,
+		nsDiscovery, action, uuid.New().String(), to, relatesTo, sequence, body))
+}
+
+func deviceDescription(cfg config.Config, localIP string) string {
+	return fmt.Sprintf(`<a:EndpointReference><a:Address>%s</a:Address></a:EndpointReference><d:Types>dn:NetworkVideoTransmitter tds:Device</d:Types><d:Scopes>%s</d:Scopes><d:XAddrs>http://%s:%d/onvif/device_service</d:XAddrs><d:MetadataVersion>1</d:MetadataVersion>`,
+		endpointAddress(cfg), xmlEscape(scopeList(cfg)), localIP, config.PublicHTTPPort(cfg.Server))
+}
+
+// buildResolveMatches answers a Resolve for this device, or returns nil.
+func buildResolveMatches(data []byte, localIP string, cfg config.Config) []byte {
+	if !bytes.Contains(data, []byte(endpointAddress(cfg))) {
+		return nil
+	}
+	return discoveryMessage("ResolveMatches", nsAddressing+"/role/anonymous", ProbeMessageID(data), "",
+		"<d:ResolveMatches><d:ResolveMatch>"+deviceDescription(cfg, localIP)+"</d:ResolveMatch></d:ResolveMatches>")
+}
+
+// Announce multicasts Hello (online) or Bye. Nothing is sent before Start or
+// while the device is not discoverable.
+func (d *DiscoveryServer) Announce(online bool) {
+	cfg := d.cfgMgr.Get()
+	if d.conn == nil || !discoverable(cfg) {
+		return
+	}
+	port := cfg.Server.ONVIFPort
+	if port <= 0 {
+		port = 3702
+	}
+	dest := &net.UDPAddr{IP: net.ParseIP("239.255.255.250"), Port: port}
+	action, body := "Bye", "<d:Bye><a:EndpointReference><a:Address>"+endpointAddress(cfg)+"</a:Address></a:EndpointReference></d:Bye>"
+	if online {
+		action, body = "Hello", "<d:Hello>"+deviceDescription(cfg, advertisedIP(dest.IP))+"</d:Hello>"
+	}
+	sequence := fmt.Sprintf(`<d:AppSequence InstanceId="%d" MessageNumber="%d"/>`, d.instance, d.sequence.Add(1))
+	message := discoveryMessage(action, "urn:schemas-xmlsoap-org:ws:2005:04:discovery", "", sequence, body)
+	if _, err := d.conn.WriteToUDP(message, dest); err != nil {
+		log.Printf("[onvif] Failed to send %s: %v", action, err)
+	}
+}
+
 // DeviceUUID derives the stable WS-Discovery endpoint UUID (RFC 4122 v5)
 // from the configured serial number, so the address is a real UUID and
 // survives restarts.
 func DeviceUUID(serial string) string {
 	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("mockcam:"+serial)).String()
+}
+
+// advertisedIP is the host put into discovery messages sent to dest: the
+// configured public host, or the local address that routes to dest.
+func advertisedIP(dest net.IP) string {
+	if host := os.Getenv(config.PublicHostEnv); host != "" {
+		return host
+	}
+	return getOutboundIP(dest)
 }
 
 func getOutboundIP(dest net.IP) string {

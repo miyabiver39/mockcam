@@ -8,7 +8,7 @@ services:
     restart: unless-stopped
     ports:
       - "8554:8554"                 # RTSP (TCP)
-      - "8000-8001:8000-8001/udp"   # RTSP over UDP (off unless MOCKCAM_RTP_PORT is set)
+      - "8000-8003:8000-8003/udp"   # RTSP over UDP / multicast (off unless MOCKCAM_RTP_PORT is set)
       - "8080:8080"                 # Dashboard, REST API, MCP, ONVIF SOAP
       - "3702:3702/udp"             # ONVIF WS-Discovery (see compose.lan.yml)
     volumes:

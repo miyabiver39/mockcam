@@ -11,6 +11,8 @@ info:
       clients send HTTP Basic or Digest; browsers call `POST /api/login` and use the session cookie.
       Only `/healthz`, the sign-in page and its assets are public. RTSP uses the same credentials, and
       the ONVIF SOAP services additionally accept a WS-Security UsernameToken.
+    * The management API is for administrators. ONVIF Operator and User accounts may only
+      `GET /api/snapshot/{token}` (the URL `GetSnapshotUri` returns) and get `403` elsewhere.
     * Writes (and `/ws`) carrying an `Origin` header of another site are rejected with `403`.
     * After 8 failed sign-ins from one address, it receives `429` for one minute.
     * Request bodies are JSON, at most 1 MiB, and **unknown fields are rejected with `400`** so that
@@ -230,6 +232,40 @@ paths:
                   status: { type: string, const: ok }
                   message: { type: string }
                   config: { $ref: "#/components/schemas/Config" }
+
+  /api/events/alarm:
+    post:
+      tags: [System]
+      operationId: setAlarm
+      summary: Raise or clear a simulated alarm
+      description: >
+        Changes a motion or tamper alarm state. ONVIF event subscribers and the
+        RTSP metadata stream receive the change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alarm, active]
+              additionalProperties: false
+              properties:
+                alarm:
+                  type: string
+                  enum: [motion, too_dark, too_bright, too_blurry, scene_change]
+                active: { type: boolean }
+      responses:
+        "200":
+          description: Alarm state applied
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, const: ok }
+                  alarm: { type: string }
+                  active: { type: boolean }
+        "400": { $ref: "#/components/responses/BadRequest" }
 
   /api/logs:
     get:
@@ -771,7 +807,7 @@ components:
     VideoConfig:
       type: object
       properties:
-        codec: { type: string, enum: [H264, H265, HEVC, VP9, AV1], default: H264 }
+        codec: { type: string, enum: [H264, H265, HEVC, MJPEG, JPEG, VP9, AV1], default: H264 }
         resolution: { $ref: "#/components/schemas/Resolution" }
         framerate: { type: integer, minimum: 0, maximum: 240, default: 30 }
         gop_size: { type: integer, minimum: 0, maximum: 1000, default: 30 }

@@ -95,6 +95,7 @@ type profileWorker struct {
 	stopping bool
 	restarts int
 	started  time.Time
+	overlay  string // overlay the worker was started with
 	lastErr  string
 
 	ptzDirty chan struct{}
@@ -124,6 +125,7 @@ type Supervisor struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	wg      sync.WaitGroup
+	pending map[string]bool // deferred refreshes, guarded by mu
 }
 
 // NewSupervisor creates a Supervisor. Without options it spawns "ffmpeg"
@@ -167,6 +169,8 @@ func (s *Supervisor) startWorkerLocked(profile config.ProfileConfig, rtspPort, h
 		profile: profile,
 		cancel:  workerCancel,
 		done:    make(chan struct{}),
+		started: time.Now(),
+		overlay: s.overlaySignature(),
 
 		ptzDirty: make(chan struct{}, 1),
 	}
@@ -203,6 +207,7 @@ func (s *Supervisor) runWorkerLoop(ctx context.Context, w *profileWorker, rtspPo
 		preview.Enabled = preview.Enabled && s.frameSink != nil
 		view := s.currentView()
 		view.Features = s.features
+		view.Overlay = s.overlayFor(w.token)
 		args := BuildFFmpegArgsWith(w.profile, rtspPort, httpPort, preview, view)
 		cmd := s.newCommand(ctx, s.binary, args...)
 		if cmd.Cancel != nil {
@@ -356,6 +361,62 @@ func (s *Supervisor) RestartProfile(token string) error {
 
 	s.startWorkerLocked(prof, cfg.Server.RTSPPort, cfg.Server.HTTPPort)
 	log.Printf("[supervisor] Profile '%s' restarted with updated config", token)
+	return nil
+}
+
+// refreshHandover is how long a replaced worker keeps publishing while its
+// successor starts up. The RTSP server switches over on the successor's first
+// video packet, so readers see no gap.
+const refreshHandover = 3 * time.Second
+
+// RefreshProfile replaces the worker of a profile without interrupting the
+// stream: the new FFmpeg starts (with a fresh key frame) before the old one is
+// stopped. Used for on-demand key frames and overlay changes.
+//
+// At most one replacement per refreshHandover is started, which bounds the
+// number of processes a client can spawn.
+func (s *Supervisor) RefreshProfile(token string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.refreshLocked(token)
+}
+
+func (s *Supervisor) refreshLocked(token string) error {
+	if s.ctx.Err() != nil {
+		return nil
+	}
+	prof, ok := s.cfgMgr.GetProfile(token)
+	if !ok {
+		return fmt.Errorf("profile '%s' not found", token)
+	}
+	cfg := s.cfgMgr.Get()
+
+	if old := s.workers[token]; old != nil {
+		if age := time.Since(old.started); age < refreshHandover {
+			// A worker that has only just started delivers a key frame anyway.
+			// Only a changed picture needs another one, once it has settled.
+			if (old.profile != prof || old.overlay != s.overlaySignature()) && !s.pending[token] {
+				if s.pending == nil {
+					s.pending = map[string]bool{}
+				}
+				s.pending[token] = true
+				time.AfterFunc(refreshHandover-age, func() {
+					s.mu.Lock()
+					defer s.mu.Unlock()
+					delete(s.pending, token)
+					if _, running := s.workers[token]; running {
+						_ = s.refreshLocked(token)
+					}
+				})
+			}
+			return nil
+		}
+		old.mu.Lock()
+		old.stopping = true // never restart it
+		old.mu.Unlock()
+		time.AfterFunc(refreshHandover, func() { s.stopWorker(old) })
+	}
+	s.startWorkerLocked(prof, cfg.Server.RTSPPort, cfg.Server.HTTPPort)
 	return nil
 }
 

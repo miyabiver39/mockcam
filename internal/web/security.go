@@ -176,6 +176,22 @@ func (g *guard) endSession(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 }
 
+// permits reports whether an authenticated account may make this request.
+// ONVIF Operator and User accounts are for the camera protocols; on the
+// management surface they may only fetch the snapshot that GetSnapshotUri
+// points at.
+func (g *guard) permits(r *http.Request) bool {
+	cfg := g.cfgMgr.Get()
+	level, _, ok := cfg.UserLevel(auth.RequestUser(r))
+	if !ok {
+		return false
+	}
+	if level == config.LevelAdministrator {
+		return true
+	}
+	return (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.HasPrefix(r.URL.Path, "/api/snapshot/")
+}
+
 // wrap applies the access rules to every request.
 func (g *guard) wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -204,6 +220,10 @@ func (g *guard) wrap(next http.Handler) http.Handler {
 			}
 			if !g.auth.CheckHTTP(w, r) {
 				g.recordFailure(ip)
+				return
+			}
+			if !g.permits(r) {
+				writeError(w, http.StatusForbidden, "Administrator account required")
 				return
 			}
 		case r.Method == http.MethodGet && (path == "/" || path == "/index.html"):

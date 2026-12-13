@@ -35,6 +35,8 @@ type View struct {
 	Pan, Tilt, Zoom float64
 	// Features describes the FFmpeg build that will run the command.
 	Features Features
+	// Overlay holds the ONVIF imaging settings and OSDs drawn on the picture.
+	Overlay Overlay
 }
 
 // Features are the optional capabilities of an FFmpeg build. The zero value
@@ -211,6 +213,8 @@ func videoGraph(profile config.ProfileConfig, fromFile bool, view View, preview 
 		chain = append(chain, "drawtext=expansion=none:text="+escapeFilterValue(profile.Video.OsdText)+
 			":x=20:y=20:fontsize=28:fontcolor=cyan:box=1:boxcolor=black@0.6:boxborderw=4")
 	}
+	// Imaging settings and ONVIF-created OSDs.
+	chain = append(chain, view.Overlay.filters()...)
 	// Timestamp normalization to avoid discontinuous PTS.
 	chain = append(chain, "setpts=PTS-STARTPTS", "format=yuv420p")
 	graph.WriteString(strings.Join(chain, ","))
@@ -271,8 +275,12 @@ func videoEncoderArgs(profile config.ProfileConfig, features Features) []string 
 	}
 
 	switch strings.ToUpper(strings.TrimSpace(profile.Video.Codec)) {
+	case "MJPEG", "JPEG":
+		// JPEG has no rate control modes or GOP. RFC 2435 payloading needs the
+		// standard Huffman tables.
+		return []string{"-b:v", k(kbps), "-maxrate", k(kbps), "-bufsize", k(kbps * 2), "-c:v", "mjpeg", "-huffman", "default", "-pix_fmt", "yuvj420p"}
 	case "H265", "HEVC":
-		return append(rate, "-c:v", "libx265", "-preset", "ultrafast", "-tune", "zerolatency", "-x265-params", "bframes=0:no-scenecut=1")
+		return append(rate, "-c:v", "libx265", "-preset", "ultrafast", "-tune", "zerolatency", "-x265-params", "bframes=0:no-scenecut=1:open-gop=0")
 	case "VP9":
 		if !cbr {
 			rate = []string{"-b:v", k(kbps), "-maxrate", k(kbps * 3 / 2), "-bufsize", k(kbps * 2)}
@@ -375,7 +383,9 @@ func BuildFFmpegArgsWith(profile config.ProfileConfig, rtspPort, hPort int, prev
 	if gop <= 0 {
 		gop = 30
 	}
-	args = append(args, "-g", fmt.Sprintf("%d", gop), "-keyint_min", fmt.Sprintf("%d", gop), "-sc_threshold", "0")
+	if codec := strings.ToUpper(strings.TrimSpace(profile.Video.Codec)); codec != "MJPEG" && codec != "JPEG" {
+		args = append(args, "-g", fmt.Sprintf("%d", gop), "-keyint_min", fmt.Sprintf("%d", gop), "-sc_threshold", "0")
+	}
 	args = append(args, videoEncoderArgs(profile, view.Features)...)
 
 	// 5. Audio encoding

@@ -114,10 +114,12 @@ VOLUME ["/config", "/media"]
 
 # RTSP over UDP is off by default: through a bridge network's NAT the media can
 # get lost, and players that try UDP first would hang instead of using TCP.
-# Set MOCKCAM_RTP_PORT=8000 with host networking.
+# Set MOCKCAM_RTP_PORT=8000 with host networking (ONVIF Profile T clients
+# expect RTP over UDP).
 ENV MOCKCAM_RTP_PORT=0
 
-EXPOSE 8554 8080 3702/udp 8000-8001/udp
+# 8000-8003/udp carry RTP/RTCP for UDP and multicast readers when enabled.
+EXPOSE 8554 8080 3702/udp 8000-8003/udp
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -134,5 +135,49 @@ func TestPasswordNeverReturned(t *testing.T) {
 	}
 	if cfgMgr.Get().Server.AuthPass != "admin1234" {
 		t.Fatal("empty password must keep the current one")
+	}
+}
+
+// ONVIF accounts below Administrator are for the camera protocols: they must not
+// gain the management surface, and their passwords never leave the process.
+func TestOnvifUsersAndTheManagementSurface(t *testing.T) {
+	h, cfgMgr := guardedServer(t)
+	err := cfgMgr.UpdateONVIF(func(c *config.Config) {
+		c.ONVIF.Users = []config.User{
+			{Username: "viewer", Password: "viewer-secret", Level: config.LevelUser},
+			{Username: "oper", Password: "oper-secret", Level: config.LevelOperator},
+			{Username: "boss", Password: "boss-secret", Level: config.LevelAdministrator},
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	basic := func(user, pass string) map[string]string {
+		return map[string]string{"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+pass))}
+	}
+
+	for _, user := range []string{"viewer", "oper"} {
+		header := basic(user, user+"-secret")
+		for _, path := range []string{"/api/config", "/api/urls", "/api/mjpeg/Profile_1", "/mcp"} {
+			if rec := send(h, "GET", path, "", header); rec.Code != http.StatusForbidden {
+				t.Errorf("%s GET %s = %d, want 403", user, path, rec.Code)
+			}
+		}
+		if rec := send(h, "POST", "/api/config/reset", "", header); rec.Code != http.StatusForbidden {
+			t.Errorf("%s reset = %d, want 403", user, rec.Code)
+		}
+		if rec := send(h, "GET", "/api/snapshot/Profile_1", "", header); rec.Code != http.StatusOK {
+			t.Errorf("%s snapshot = %d, want 200", user, rec.Code)
+		}
+	}
+
+	rec := send(h, "GET", "/api/config", "", basic("boss", "boss-secret"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("administrator: %d", rec.Code)
+	}
+	for _, secret := range []string{"viewer-secret", "oper-secret", "boss-secret", "admin1234"} {
+		if strings.Contains(rec.Body.String(), secret) {
+			t.Errorf("configuration leaks %q", secret)
+		}
 	}
 }

@@ -1,6 +1,6 @@
-# ONVIF Profile S 仕様書 (`MockCam`)
+# ONVIF サービス仕様書 (`MockCam`)
 
-本ドキュメントは、MockCam における ONVIF Profile S（SOAP / WS-Discovery）準拠の仕様およびエンドポイント定義をまとめたものである。
+本ドキュメントは、MockCam の ONVIF（SOAP / WS-Discovery）の動作仕様をまとめたものである。Profile T / S の要件との対応は [onvif_profile_t.md](onvif_profile_t.md) を参照。
 
 ---
 
@@ -16,13 +16,10 @@
 2. MockCam がパケットを受信し、送信元クライアントのユニキャスト UDP ポートへ `ProbeMatches` を返信。
 3. 返信に含まれる主要フィールド:
    * **EndpointReference/Address**: `urn:uuid:<v5 UUID>`（`device_info.serial_number` から導出される固定値）
-   * **Scopes**:
-     * `onvif://www.onvif.org/type/NetworkVideoTransmitter`
-     * `onvif://www.onvif.org/name/MockCam`
-     * `onvif://www.onvif.org/hardware/{Model}`
-     * `onvif://www.onvif.org/location/any`
+   * **Scopes**: 固定スコープ（`Profile/Streaming`、`Profile/T`、`type/NetworkVideoTransmitter`、`type/video_encoder`、`type/audio_encoder`、`name/MockCam`、`hardware/{Model}`、PTZ 有効時は `type/ptz`）と、`SetScopes` で変更できるスコープ（既定は `location/any`）
    * **XAddrs**: `http://{HostIP}:{http_port}/onvif/device_service`
-   * **Types**: `dn:NetworkVideoTransmitter tds:Device`（`dn` / `tds` の名前空間はエンベロープで宣言済み）
+   * **Types**: `dn:NetworkVideoTransmitter tds:Device`
+4. Probe の `Types` / `Scopes` に一致しない場合は応答しない。起動時に `Hello`、終了時に `Bye` を送信し、`Resolve` にも応答する。探索モードが `NonDiscoverable` の間は何も送らない。
 
 ---
 
@@ -30,7 +27,11 @@
 
 | サービス名 | エンドポイントパス | 主な機能 |
 |---|---|---|
-| Device Service | `/onvif/device_service` | デバイス情報、時刻同期、ケイパビリティ、サービス一覧、ネットワーク情報 |
+| Device Service | `/onvif/device_service` | デバイス情報、時刻、ケイパビリティ、ネットワーク・ユーザー・探索の設定 |
+| Media2 Service | `/onvif/media2_service` | Profile T のプロファイル・構成・OSD・ストリーム URI |
+| Imaging Service | `/onvif/imaging_service` | 画質の取得・設定 |
+| DeviceIO Service | `/onvif/deviceio_service` | 映像・音声ソースの一覧 |
+| Events Service | `/onvif/event_service` | PullPoint / Basic Notification |
 | Media Service | `/onvif/media_service` | プロファイル一覧、RTSP URL取得、スナップショットURL取得、エンコーダー/ソース設定 |
 | PTZ Service | `/onvif/ptz_service` | 仮想パン・チルト・ズーム制御、ホーム、プリセット、ステータス取得 |
 
@@ -47,7 +48,9 @@ SOAP Body の先頭要素のローカル名でアクションを判定する。`
 
 * 認証情報が無い場合: HTTP `401` + `WWW-Authenticate` チャレンジ + SOAP Fault（`ter:NotAuthorized`）を返す。HTTP 認証クライアントはリトライでき、SOAP クライアントは XML の Fault を受け取れる。
 * UsernameToken が不正な場合: HTTP `400` + SOAP Fault（`env:Sender` / `ter:NotAuthorized`）。
-* **認証不要（PRE_AUTH）アクション**: `GetSystemDateAndTime`、`GetCapabilities`。クライアントは `GetSystemDateAndTime` で時刻を同期してから UsernameToken を生成する。
+* **認証不要（PRE_AUTH）アクション**（ONVIF Core のアクセス区分に従う）: 全サービスの `GetServiceCapabilities` と、Device の `GetWsdlUrl`、`GetServices`、`GetCapabilities`、`GetHostname`、`GetSystemDateAndTime`、`GetEndpointReference`。クライアントは `GetSystemDateAndTime` で時刻を同期してから UsernameToken を生成する。
+
+`CreateUsers` で追加したユーザーも認証できる。User は参照とイベント購読、Operator はメディア・PTZ・Imaging の操作、Administrator はユーザー・システム・ネットワーク設定まで実行できる（権限不足は HTTP `403` / `ter:NotAuthorized`）。
 
 ### 2.3 SOAP Fault
 ONVIF Core Specification に従い SOAP 1.2 Fault を返す。
@@ -70,19 +73,15 @@ ONVIF Core Specification に従い SOAP 1.2 Fault を返す。
 
 | アクション | 内容 |
 |---|---|
-| `GetDeviceInformation` | `settings.json` の `server.device_info`（`Manufacturer`, `Model`, `FirmwareVersion`, `SerialNumber`, `HardwareId`）を返却 |
-| `GetSystemDateAndTime` | サーバーの現在 UTC 時刻（`DateTimeType=Manual`, `TZ=UTC`）。認証不要 |
-| `GetCapabilities` | Device / Media の XAddr と、`ptz.enabled` が true のときのみ PTZ の XAddr。認証不要 |
-| `GetServices` | Device / Media（/ PTZ）の Namespace・XAddr・バージョン |
-| `GetServiceCapabilities` | Network / Security（`UsernameToken="true"`, `HttpDigest="true"`）/ System |
-| `GetScopes` | WS-Discovery と同じスコープ一覧 |
-| `GetHostname` | `MockCam` |
-| `GetNetworkInterfaces` | 仮想インターフェース `eth0`。IPv4 アドレスはリクエストの `Host` が IP リテラルならその値、そうでなければ `0.0.0.0` |
-| `GetNetworkProtocols` | HTTP（`http_port`）、HTTPS（無効）、RTSP（`rtsp_port`） |
-| `GetDNS` / `GetNTP` | 静的設定（エントリ無し） |
-| `GetDiscoveryMode` | `Discoverable` |
-| `GetUsers` | `auth_user` を `Administrator` として返却（パスワードは含まない） |
-| `GetWsdlUrl` | `http://www.onvif.org/` |
+| `GetDeviceInformation` | `server.device_info` を返却 |
+| `GetSystemDateAndTime` / `SetSystemDateAndTime` | 仮想の機器時刻。`Set` はホストの時計を変えず、差分として保持する（UsernameToken の時刻検証にも適用）。取得は認証不要 |
+| `GetCapabilities` / `GetServices` / `GetServiceCapabilities` | 各サービスの XAddr と機能。いずれも認証不要 |
+| `GetScopes` / `SetScopes` / `AddScopes` / `RemoveScopes` | §1 のスコープ。固定スコープは変更不可 |
+| `GetDiscoveryMode` / `SetDiscoveryMode` | 探索モード |
+| ホスト名・DNS・NTP・インターフェース・プロトコル・ゲートウェイの `Get` / `Set` | 仮想設定。ポート変更と HTTPS 有効化は拒否する |
+| `GetUsers` / `CreateUsers` / `SetUser` / `DeleteUsers` | ユーザー管理。`auth_user` は削除不可 |
+| `SetSystemFactoryDefault` / `SystemReboot` | `Soft` はサーバー・ネットワーク・ユーザー設定を保持。再起動は FFmpeg の再起動 |
+| `GetEndpointReference` / `GetWsdlUrl` | エンドポイント参照 / `http://www.onvif.org/` |
 
 XAddr のホスト部にはリクエストの `Host` ヘッダーのホストを使用するため、NAT 越しでもクライアントが到達したアドレスがそのまま返る。
 
@@ -110,7 +109,7 @@ XAddr のホスト部にはリクエストの `Host` ヘッダーのホストを
 ### 4.3 その他のアクション
 `GetVideoSources`、`GetVideoSourceConfigurations` / `GetVideoSourceConfiguration`、`GetVideoEncoderConfigurations` / `GetVideoEncoderConfiguration` / `GetVideoEncoderConfigurationOptions`、`GetAudioSources`、`GetAudioSourceConfigurations`、`GetAudioEncoderConfigurations` / `GetAudioEncoderConfiguration`、`GetServiceCapabilities`（`SnapshotUri="true"`, `RTP_RTSP_TCP="true"`）。
 
-プロファイルは固定（`fixed="true"`）のため、`Set*` 系のアクションは提供しない（`ActionNotSupported`）。
+`settings.json` のプロファイルは固定（`fixed="true"`）で削除できない。`CreateProfile` / `DeleteProfile`、`Add*Configuration` / `Remove*Configuration`、`GetCompatible*Configurations`、`Set*Configuration`、各 `*ConfigurationOptions`、`SetSynchronizationPoint`、`Start/StopMulticastStreaming`、`GetGuaranteedNumberOfVideoEncoderInstances` にも対応する。`Set*EncoderConfiguration` は `settings.json` を更新してワーカーを再起動する。`Protocol=HTTP` の `GetStreamUri` は RTSP over HTTP 用の `http://` URL を返す。
 
 ---
 
@@ -131,12 +130,13 @@ MockCam は内部メモリ上に仮想座標ステートマシンを保持し、
 | `GetStatus` | 現在座標と移動状態（`IDLE` / `MOVING`）、UTC 時刻 |
 | `AbsoluteMove` | 指定座標へ瞬時に移動。`PanTilt` / `Zoom` を省略した軸は現在値を維持 |
 | `RelativeMove` | `Translation` を現在座標に加算 |
-| `ContinuousMove` | 速度ベクトル（毎秒 10% 更新）で仮想移動を開始 |
+| `ContinuousMove` | 速度ベクトル（毎秒 10% 更新）で仮想移動を開始。`Timeout`（省略時は構成の既定値）経過で停止 |
 | `Stop` | 継続移動を停止 |
 | `GotoHomePosition` / `SetHomePosition` | ホーム位置へ移動 / 現在位置をホームに設定（既定は原点。メモリ上のみ保持） |
 | `GetPresets` / `SetPreset` / `GotoPreset` / `RemovePreset` | プリセット操作。プリセット名をトークンとして使用し、`settings.json` の `ptz.presets` に永続化。REST API（`/api/ptz/presets`）・MCP と共通。最大 32 件 |
 | `GetNodes` / `GetNode` | ノード `ptz.node_token`。Absolute / Relative / Continuous / Speed の各空間と `HomeSupported=true` |
 | `GetConfigurations` / `GetConfiguration` / `GetConfigurationOptions` | 共有 PTZ 設定 `PTZConfig_1`（既定空間、タイムアウト、リミット） |
+| `GetCompatibleConfigurations` / `SetConfiguration` | プロファイルで使える構成の一覧 / 名前と既定タイムアウトの変更 |
 | `GetServiceCapabilities` | `MoveStatus="true"`, `StatusPosition="true"` |
 
 ### 5.3 リアルタイム連動

@@ -64,7 +64,7 @@ func TestOpenAPIDocumentIsValidAndCoversRoutes(t *testing.T) {
 
 	// Conversely, every route the API registers must be documented.
 	for _, route := range []string{
-		"/api/status", "/api/config", "/api/config/reset", "/api/profiles", "/api/profiles/{token}",
+		"/api/status", "/api/config", "/api/config/reset", "/api/events/alarm", "/api/profiles", "/api/profiles/{token}",
 		"/api/snapshot/{token}", "/api/mjpeg/{token}", "/api/audio/timesignal", "/api/ptz",
 		"/api/ptz/presets", "/api/clients", "/api/logs", "/api/diagnostics/export", "/api/licenses",
 		"/api/docs", "/openapi.yaml", "/ws",

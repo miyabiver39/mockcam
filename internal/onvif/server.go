@@ -11,10 +11,12 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"mockcam/internal/auth"
 	"mockcam/internal/config"
+	"mockcam/internal/events"
 )
 
 // Server coordinates the ONVIF SOAP services.
@@ -26,11 +28,22 @@ type Server struct {
 	mediaHandler  *MediaHandler
 	ptzHandler    *PTZHandler
 	now           func() time.Time
+
+	events    *events.Bus
+	backend   Backend
+	subs      *subscriptions
+	announcer func(online bool)
+	metadata  func([]byte)
+	wg        sync.WaitGroup
 }
 
 // NewServer creates a new ONVIF SOAP Server.
 func NewServer(cfgMgr *config.Manager, authenticator *auth.Authenticator, ptz *PTZController) *Server {
+	bus := events.NewBus()
 	return &Server{
+		events:        bus,
+		backend:       configBackend{cfgMgr},
+		subs:          newSubscriptions(bus),
 		cfgMgr:        cfgMgr,
 		auth:          authenticator,
 		ptz:           ptz,
@@ -41,19 +54,80 @@ func NewServer(cfgMgr *config.Manager, authenticator *auth.Authenticator, ptz *P
 	}
 }
 
+// Events returns the device event bus.
+func (s *Server) Events() *events.Bus { return s.events }
+
+// SetBackend installs the implementation of write side effects. Call it before
+// serving requests.
+func (s *Server) SetBackend(b Backend) { s.backend = b }
+
+// SetAnnouncer installs the WS-Discovery Hello / Bye sender.
+func (s *Server) SetAnnouncer(fn func(online bool)) { s.announcer = fn }
+
+func (s *Server) announce(online bool) {
+	if s.announcer != nil {
+		s.announcer(online)
+	}
+}
+
 // RegisterRoutes registers ONVIF SOAP endpoints on an http.ServeMux.
 func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/onvif/device_service", s.handleDeviceService)
 	mux.HandleFunc("/onvif/media_service", s.handleMediaService)
 	mux.HandleFunc("/onvif/ptz_service", s.handlePTZService)
+	mux.HandleFunc("/onvif/media2_service", s.handleMedia2Service)
+	mux.HandleFunc("/onvif/imaging_service", s.handleImagingService)
+	mux.HandleFunc("/onvif/deviceio_service", s.handleDeviceIOService)
+	mux.HandleFunc("/onvif/event_service", s.handleEventService)
+	mux.HandleFunc("/onvif/subscription/{id}", s.handleEventService)
 }
 
-// preAuthDeviceActions may be called without credentials. ONVIF clients use
-// GetSystemDateAndTime to synchronise their clock before they can build a
-// WS-UsernameToken, and GetCapabilities to locate the other services.
+// adminActions change or reveal accounts, system and network settings.
+var adminActions = map[string]bool{
+	"GetUsers": true, "CreateUsers": true, "DeleteUsers": true, "SetUser": true,
+	"SetSystemFactoryDefault": true, "SystemReboot": true, "SetSystemDateAndTime": true,
+	"SetScopes": true, "AddScopes": true, "RemoveScopes": true, "SetDiscoveryMode": true,
+	"SetHostname": true, "SetHostnameFromDHCP": true, "SetDNS": true, "SetNTP": true,
+	"SetNetworkInterfaces": true, "SetNetworkProtocols": true, "SetNetworkDefaultGateway": true,
+}
+
+// userEventActions are the non-Get operations available to the User level, all
+// on the event service: they only read notifications.
+var userEventActions = map[string]bool{
+	"CreatePullPointSubscription": true, "Subscribe": true, "PullMessages": true,
+	"Renew": true, "Unsubscribe": true, "SetSynchronizationPoint": true,
+}
+
+// permitted applies the access classes: User reads, Operator also controls the
+// media, PTZ and imaging services, Administrator does everything.
+func permitted(level, service, action string) bool {
+	switch {
+	case level == config.LevelAdministrator:
+		return true
+	case adminActions[action]:
+		return false
+	case level == config.LevelOperator:
+		return true
+	}
+	return strings.HasPrefix(action, "Get") || (service == "events" && userEventActions[action])
+}
+
+// preAuthDeviceActions are the Device operations of access class PRE_AUTH in
+// the ONVIF Core specification. ONVIF clients use them to synchronise their
+// clock before they can build a WS-UsernameToken and to locate the services.
 var preAuthDeviceActions = map[string]bool{
-	"GetSystemDateAndTime": true,
+	"GetWsdlUrl":           true,
+	"GetServices":          true,
 	"GetCapabilities":      true,
+	"GetHostname":          true,
+	"GetSystemDateAndTime": true,
+	"GetEndpointReference": true,
+}
+
+// preAuth reports whether an operation needs no credentials. Every service
+// classes its GetServiceCapabilities as PRE_AUTH.
+func preAuth(service, action string) bool {
+	return action == "GetServiceCapabilities" || (service == "device" && preAuthDeviceActions[action])
 }
 
 // soapFault is an ONVIF-style SOAP 1.2 fault: env:Sender / env:Receiver with a
@@ -84,16 +158,27 @@ func (s *Server) getRequestHost(r *http.Request) string {
 // UsernameToken in the SOAP header, which is what ONVIF clients send. Without
 // any credentials it answers 401 with a WWW-Authenticate challenge (so HTTP
 // clients retry) and a ter:NotAuthorized fault body (so SOAP clients get XML).
-func (s *Server) authorize(w http.ResponseWriter, r *http.Request, body []byte) bool {
-	if !auth.IsAuthEnabled(s.cfgMgr.Get().Server.AuthType) {
+func (s *Server) authorize(w http.ResponseWriter, r *http.Request, body []byte, service, action string) bool {
+	cfg := s.cfgMgr.Get()
+	if !auth.IsAuthEnabled(cfg.Server.AuthType) {
 		return true
 	}
+	allowed := func(user string) bool {
+		level, _, ok := cfg.UserLevel(user)
+		if ok && permitted(level, service, action) {
+			return true
+		}
+		s.writeSOAPFault(w, http.StatusForbidden, "Sender", "ter:NotAuthorized", "The user level does not permit "+action)
+		return false
+	}
 	if r.Header.Get("Authorization") != "" {
-		return s.auth.CheckHTTP(w, r)
+		return s.auth.CheckHTTP(w, r) && allowed(auth.RequestUser(r))
 	}
 	if tok, ok := auth.ParseUsernameToken(body); ok {
-		if s.auth.ValidateUsernameToken(tok, s.now()) {
-			return true
+		// Clients derive Created from GetSystemDateAndTime, so the virtual
+		// device clock applies.
+		if s.auth.ValidateUsernameToken(tok, s.deviceNow()) {
+			return allowed(tok.Username)
 		}
 		log.Printf("[onvif] Rejected WS-UsernameToken for user %q from %s", tok.Username, r.RemoteAddr)
 		s.writeSOAPFault(w, http.StatusBadRequest, "Sender", "ter:NotAuthorized", "The credentials in the WS-UsernameToken are not valid")
@@ -110,6 +195,7 @@ func (s *Server) readRequest(w http.ResponseWriter, r *http.Request) (body []byt
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		return nil, "", false
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	body, action, err := s.readSOAPRequest(r)
 	if err != nil {
 		s.writeSOAPFault(w, http.StatusBadRequest, "Sender", "ter:WellFormed", "Invalid XML: "+err.Error())
@@ -137,160 +223,182 @@ func (s *Server) notSupported(w http.ResponseWriter, service, action string) {
 	s.writeSOAPFault(w, http.StatusInternalServerError, "Receiver", "ter:ActionNotSupported", "Action not supported: "+action)
 }
 
-func (s *Server) handleDeviceService(w http.ResponseWriter, r *http.Request) {
+// serve runs the common request pipeline of a service. handle reports ok=false
+// for actions it does not implement.
+func (s *Server) serve(w http.ResponseWriter, r *http.Request, service string, handle func(action string, body []byte, host string) (string, bool, error)) {
 	body, action, ok := s.readRequest(w, r)
 	if !ok {
 		return
 	}
-	if !preAuthDeviceActions[action] && !s.authorize(w, r, body) {
+	if !preAuth(service, action) && !s.authorize(w, r, body, service, action) {
 		return
 	}
-
-	host := s.getRequestHost(r)
-	h := s.deviceHandler
-	var respXML string
-
-	switch action {
-	case "GetDeviceInformation":
-		respXML = h.HandleGetDeviceInformation()
-	case "GetSystemDateAndTime":
-		respXML = h.HandleGetSystemDateAndTime()
-	case "GetCapabilities":
-		respXML = h.HandleGetCapabilities(host)
-	case "GetServices":
-		respXML = h.HandleGetServices(host)
-	case "GetServiceCapabilities":
-		respXML = h.HandleGetServiceCapabilities()
-	case "GetScopes":
-		respXML = h.HandleGetScopes()
-	case "GetHostname":
-		respXML = h.HandleGetHostname()
-	case "GetNetworkInterfaces":
-		respXML = h.HandleGetNetworkInterfaces(host)
-	case "GetNetworkProtocols":
-		respXML = h.HandleGetNetworkProtocols()
-	case "GetDNS":
-		respXML = h.HandleGetDNS()
-	case "GetNTP":
-		respXML = h.HandleGetNTP()
-	case "GetDiscoveryMode":
-		respXML = h.HandleGetDiscoveryMode()
-	case "GetUsers":
-		respXML = h.HandleGetUsers()
-	case "GetWsdlUrl":
-		respXML = h.HandleGetWsdlUrl()
-	default:
-		s.notSupported(w, "device", action)
+	resp, ok, err := handle(action, body, s.getRequestHost(r))
+	if !ok {
+		s.notSupported(w, service, action)
 		return
 	}
-	s.finish(w, "device", action, respXML, nil)
+	s.finish(w, service, action, resp, err)
+}
+
+func (s *Server) handleDeviceService(w http.ResponseWriter, r *http.Request) {
+	s.serve(w, r, "device", func(action string, body []byte, host string) (string, bool, error) {
+		if action == "GetDeviceInformation" {
+			return s.deviceHandler.HandleGetDeviceInformation(), true, nil
+		}
+		return s.device(action, requestNode(body), host)
+	})
+}
+
+func (s *Server) handleMedia2Service(w http.ResponseWriter, r *http.Request) {
+	s.serve(w, r, "media2", func(action string, body []byte, host string) (string, bool, error) {
+		return s.media2(action, requestNode(body), host)
+	})
+}
+
+func (s *Server) handleImagingService(w http.ResponseWriter, r *http.Request) {
+	s.serve(w, r, "imaging", func(action string, body []byte, _ string) (string, bool, error) {
+		return s.imaging(action, requestNode(body))
+	})
+}
+
+func (s *Server) handleDeviceIOService(w http.ResponseWriter, r *http.Request) {
+	s.serve(w, r, "deviceio", func(action string, body []byte, _ string) (string, bool, error) {
+		resp, ok := s.deviceIO(action, requestNode(body))
+		return resp, ok, nil
+	})
+}
+
+func (s *Server) handleEventService(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	s.serve(w, r, "events", func(action string, body []byte, host string) (string, bool, error) {
+		return s.eventService(action, requestNode(body), host, id, r.Context())
+	})
 }
 
 func (s *Server) handleMediaService(w http.ResponseWriter, r *http.Request) {
-	body, action, ok := s.readRequest(w, r)
-	if !ok {
-		return
-	}
-	if !s.authorize(w, r, body) {
-		return
-	}
-
-	host := s.getRequestHost(r)
-	h := s.mediaHandler
-	var respXML string
-	var err error
-
-	switch action {
-	case "GetProfiles":
-		respXML = h.HandleGetProfiles()
-	case "GetProfile":
-		respXML, err = h.HandleGetProfile(body)
-	case "GetStreamUri":
-		respXML, err = h.HandleGetStreamUri(body, host)
-	case "GetSnapshotUri":
-		respXML, err = h.HandleGetSnapshotUri(body, host)
-	case "GetVideoSources":
-		respXML = h.HandleGetVideoSources()
-	case "GetVideoSourceConfigurations":
-		respXML = h.HandleGetVideoSourceConfigurations()
-	case "GetVideoSourceConfiguration":
-		respXML, err = h.HandleGetVideoSourceConfiguration(body)
-	case "GetVideoEncoderConfigurations":
-		respXML = h.HandleGetVideoEncoderConfigurations()
-	case "GetVideoEncoderConfiguration":
-		respXML, err = h.HandleGetVideoEncoderConfiguration(body)
-	case "GetVideoEncoderConfigurationOptions":
-		respXML, err = h.HandleGetVideoEncoderConfigurationOptions(body)
-	case "GetAudioSources":
-		respXML = h.HandleGetAudioSources()
-	case "GetAudioSourceConfigurations":
-		respXML = h.HandleGetAudioSourceConfigurations()
-	case "GetAudioEncoderConfigurations":
-		respXML = h.HandleGetAudioEncoderConfigurations()
-	case "GetAudioEncoderConfiguration":
-		respXML, err = h.HandleGetAudioEncoderConfiguration(body)
-	case "GetServiceCapabilities":
-		respXML = h.HandleGetServiceCapabilities()
-	default:
-		s.notSupported(w, "media", action)
-		return
-	}
-	s.finish(w, "media", action, respXML, err)
+	s.serve(w, r, "media", func(action string, body []byte, host string) (resp string, ok bool, err error) {
+		if resp, ok, err = s.media1(action, requestNode(body)); ok {
+			return resp, ok, err
+		}
+		h := s.mediaHandler
+		switch action {
+		case "GetProfiles":
+			resp = h.HandleGetProfiles()
+		case "GetProfile":
+			resp, err = h.HandleGetProfile(body)
+		case "GetStreamUri":
+			resp, err = h.HandleGetStreamUri(body, host)
+		case "GetSnapshotUri":
+			resp, err = h.HandleGetSnapshotUri(body, host)
+		case "GetVideoSources":
+			resp = h.HandleGetVideoSources()
+		case "GetVideoSourceConfigurations":
+			resp = h.HandleGetVideoSourceConfigurations()
+		case "GetVideoSourceConfiguration":
+			resp, err = h.HandleGetVideoSourceConfiguration(body)
+		case "GetVideoEncoderConfigurations":
+			resp = h.HandleGetVideoEncoderConfigurations()
+		case "GetVideoEncoderConfiguration":
+			resp, err = h.HandleGetVideoEncoderConfiguration(body)
+		case "GetVideoEncoderConfigurationOptions":
+			resp, err = h.HandleGetVideoEncoderConfigurationOptions(body)
+		case "GetAudioSources":
+			resp = h.HandleGetAudioSources()
+		case "GetAudioSourceConfigurations":
+			resp = h.HandleGetAudioSourceConfigurations()
+		case "GetAudioEncoderConfigurations":
+			resp = h.HandleGetAudioEncoderConfigurations()
+		case "GetAudioEncoderConfiguration":
+			resp, err = h.HandleGetAudioEncoderConfiguration(body)
+		case "GetServiceCapabilities":
+			resp = h.HandleGetServiceCapabilities()
+		default:
+			return "", false, nil
+		}
+		return resp, true, err
+	})
 }
 
 func (s *Server) handlePTZService(w http.ResponseWriter, r *http.Request) {
-	body, action, ok := s.readRequest(w, r)
-	if !ok {
-		return
-	}
-	if !s.authorize(w, r, body) {
-		return
-	}
+	s.serve(w, r, "ptz", func(action string, body []byte, _ string) (resp string, ok bool, err error) {
+		h := s.ptzHandler
+		switch action {
+		case "GetStatus":
+			resp = h.HandleGetStatus(s.deviceNow())
+		case "ContinuousMove":
+			resp = h.HandleContinuousMove(body)
+		case "AbsoluteMove":
+			resp = h.HandleAbsoluteMove(body)
+		case "RelativeMove":
+			resp = h.HandleRelativeMove(body)
+		case "Stop":
+			resp = h.HandleStop()
+		case "GotoHomePosition":
+			resp = h.HandleGotoHomePosition()
+		case "SetHomePosition":
+			resp = h.HandleSetHomePosition()
+		case "GetPresets":
+			resp = h.HandleGetPresets()
+		case "SetPreset":
+			resp, err = h.HandleSetPreset(body)
+		case "GotoPreset":
+			resp, err = h.HandleGotoPreset(body)
+		case "RemovePreset":
+			resp, err = h.HandleRemovePreset(body)
+		case "GetNodes":
+			resp = h.HandleGetNodes()
+		case "GetNode":
+			resp, err = h.HandleGetNode(body)
+		case "GetConfigurations":
+			resp = h.HandleGetConfigurations()
+		case "GetConfiguration":
+			resp, err = h.HandleGetConfiguration(body)
+		case "GetConfigurationOptions":
+			resp, err = h.HandleGetConfigurationOptions(body)
+		case "GetServiceCapabilities":
+			resp = h.HandleGetServiceCapabilities()
+		case "GetCompatibleConfigurations":
+			token := extractTagValue(body, "ProfileToken")
+			if _, exists := s.cfgMgr.Get().MediaProfile(token); !exists {
+				return "", true, noProfile(token)
+			}
+			resp = h.HandleGetCompatibleConfigurations()
+		case "SetConfiguration":
+			resp, err = s.setPTZConfiguration(requestNode(body))
+		default:
+			return "", false, nil
+		}
+		return resp, true, err
+	})
+}
 
-	h := s.ptzHandler
-	var respXML string
-	var err error
-
-	switch action {
-	case "GetStatus":
-		respXML = h.HandleGetStatus(s.now())
-	case "ContinuousMove":
-		respXML = h.HandleContinuousMove(body)
-	case "AbsoluteMove":
-		respXML = h.HandleAbsoluteMove(body)
-	case "RelativeMove":
-		respXML = h.HandleRelativeMove(body)
-	case "Stop":
-		respXML = h.HandleStop()
-	case "GotoHomePosition":
-		respXML = h.HandleGotoHomePosition()
-	case "SetHomePosition":
-		respXML = h.HandleSetHomePosition()
-	case "GetPresets":
-		respXML = h.HandleGetPresets()
-	case "SetPreset":
-		respXML, err = h.HandleSetPreset(body)
-	case "GotoPreset":
-		respXML, err = h.HandleGotoPreset(body)
-	case "RemovePreset":
-		respXML, err = h.HandleRemovePreset(body)
-	case "GetNodes":
-		respXML = h.HandleGetNodes()
-	case "GetNode":
-		respXML, err = h.HandleGetNode(body)
-	case "GetConfigurations":
-		respXML = h.HandleGetConfigurations()
-	case "GetConfiguration":
-		respXML, err = h.HandleGetConfiguration(body)
-	case "GetConfigurationOptions":
-		respXML, err = h.HandleGetConfigurationOptions(body)
-	case "GetServiceCapabilities":
-		respXML = h.HandleGetServiceCapabilities()
-	default:
-		s.notSupported(w, "ptz", action)
-		return
+func (s *Server) setPTZConfiguration(req *node) (string, error) {
+	c := req.child("PTZConfiguration")
+	if token := c.attr("token"); token != config.PTZConfigToken {
+		return "", noConfig(token)
 	}
-	s.finish(w, "ptz", action, respXML, err)
+	cfg := s.cfgMgr.Get()
+	if node := c.str("NodeToken"); node != "" && node != cfg.PTZ.NodeToken {
+		return "", invalidConfig("Unknown PTZ node: " + node)
+	}
+	timeout := c.str("DefaultPTZTimeout")
+	if timeout != "" {
+		d, ok := parseDuration(timeout)
+		if !ok || d < time.Second || d > time.Minute {
+			return "", invalidConfig("DefaultPTZTimeout must be within PT1S..PT60S")
+		}
+	}
+	if err := s.setConfigName(config.PTZConfigToken, c.str("Name")); err != nil {
+		return "", err
+	}
+	if timeout != "" {
+		if err := s.cfgMgr.UpdateONVIF(func(c *config.Config) { c.ONVIF.PTZTimeout = timeout }); err != nil {
+			return "", err
+		}
+	}
+	s.configurationChanged("PTZ", config.PTZConfigToken)
+	return fmt.Sprintf(`<tptz:SetConfigurationResponse xmlns:tptz="%s"/>`, NamespacePTZWSDL), nil
 }
 
 // parsePTZCoords returns the x/y of the PanTilt element and x of the Zoom

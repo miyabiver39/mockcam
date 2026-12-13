@@ -1,5 +1,5 @@
 // Command mockcam runs the virtual network camera: RTSP fan-out, ONVIF
-// Profile S services, the web dashboard / REST API and the MCP server.
+// Profile S / T services, the web dashboard / REST API and the MCP server.
 package main
 
 import (
@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"mockcam/internal/auth"
 	"mockcam/internal/camera"
@@ -107,13 +108,26 @@ func main() {
 	// 5. Initialize ONVIF SOAP & WS-Discovery
 	onvifServer := onvif.NewServer(cfgMgr, authenticator, ptzController)
 	discoveryServer := onvif.NewDiscoveryServer(cfgMgr)
+	onvifServer.SetAnnouncer(discoveryServer.Announce)
 	if err := discoveryServer.Start(); err != nil {
 		log.Printf("[mockcam] Warning: WS-Discovery multicast start failed: %v", err)
 	}
 
 	// 6. Application core shared by the REST API, WebSocket and MCP
 	core := camera.New(cfgMgr, superv, rtspServer, ptzController, frameStore, logger.GlobalLogger)
+	core.SetEvents(onvifServer.Events())
+	onvifServer.SetBackend(core)
 	mcpSrv := mcpserver.New(core)
+
+	// ONVIF metadata stream and simulated motion alarms
+	deviceCtx, stopDevice := context.WithCancel(context.Background())
+	defer stopDevice()
+	onvifServer.StartMetadata(deviceCtx, rtspServer.WriteMetadata)
+	motionDone := make(chan struct{})
+	go func() {
+		defer close(motionDone)
+		core.RunMotionSimulator(deviceCtx, 10*time.Second, 20*time.Second)
+	}()
 
 	// 7. Web Server (UI, API, WebSocket, ONVIF SOAP routes, MCP over HTTP)
 	webServer := web.NewServerWith(core, authenticator, onvifServer, timesignal.NewService())
@@ -145,6 +159,9 @@ func main() {
 
 	// Graceful teardown
 	discoveryServer.Close()
+	stopDevice()
+	<-motionDone
+	onvifServer.Close() // ends event subscriptions and long polls
 	_ = webServer.Close()
 	superv.StopAll()
 	rtspServer.Close()

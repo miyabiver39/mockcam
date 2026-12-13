@@ -10,6 +10,7 @@
 
 ## 0. 認証
 
+* 管理 API は管理者（`auth_user`、または ONVIF で作成した Administrator）のみ利用できる。ONVIF の Operator / User は `GET /api/snapshot/{token}` だけ利用でき、それ以外は `403`。
 * API / MCP クライアントは HTTP Basic または Digest を送る。ブラウザは `POST /api/login`（`{"user","password"}`）でセッション Cookie `mockcam_session`（12 時間）を受け取る。`POST /api/logout` で破棄。パスワードや認証方式を変えると他のセッションは無効になる。
 * 認証不要なのは `/healthz`、`/login` とその資産のみ。`/api/audio/timesignal` はループバックからは不要。`/onvif/*` は SOAP 側でアクションごとに認証する。
 * `Origin` が別サイトの書き込みリクエストと `/ws` は `403`。同じアドレスから 8 回失敗すると 1 分間 `429`。
@@ -61,15 +62,24 @@
 ### 1.3 ファクトリーリセット
 `POST /api/config/reset` — プロファイルと PTZ を初期状態に戻し、全ワーカーを再起動する。認証情報は保持する。
 
-### 1.4 ログ
+### 1.4 アラーム
+`POST /api/events/alarm` — 動体・改ざんアラームを発生 / 解除する。ONVIF のイベント購読者とメタデータストリームに通知される。
+
+```json
+{ "alarm": "motion", "active": true }
+```
+
+`alarm` は `motion` / `too_dark` / `too_bright` / `too_blurry` / `scene_change`。未知の値は `400`。
+
+### 1.5 ログ
 `GET /api/logs` — 直近 200 件のログ（`timestamp`, `level`, `source`, `message`）。
 
 `PUT /api/logs` — `{"level": "DEBUG|INFO|WARN|ERROR"}` でログレベルを変更。
 
-### 1.5 診断バンドル
+### 1.6 診断バンドル
 `GET /api/diagnostics/export` — 設定・統計・ワーカー状態・接続クライアント・PTZ 状態・直近 500 件のログを 1 つの JSON にまとめてダウンロード（`Content-Disposition: attachment`）。
 
-### 1.6 ライセンス情報
+### 1.7 ライセンス情報
 `GET /api/licenses` — アプリケーション情報と、同梱／利用しているサードパーティコンポーネントの一覧。
 
 ```json

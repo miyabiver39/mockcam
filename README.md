@@ -31,9 +31,11 @@ A fully static Go binary and the 1:N zero-copy fan-out of `gortsplib/v5` let a s
 * **⏱️ Time-signal audio (beep or spoken "117" clock)**
   * 880 Hz beep (`time_signal`), silence (`silent`), white noise (`noise`), chime (`chime`), plus a **spoken speaking clock** (`time_signal_ja` / `time_signal_en`).
   * Japanese is synthesised with Open JTalk (tohoku-f01 female voice), English with espeak-ng / Windows SAPI. Every 10 seconds the upcoming mark is announced, followed by the tone pattern "pi-po-pi-po-pi-po-pi-pi-pi—" (880/440 Hz pips, 880 Hz mark).
-* **📡 ONVIF Profile S**
-  * **WS-Discovery** on UDP 3702 (multicast `239.255.255.250`) for automatic detection.
-  * **SOAP services**: Device, Media and PTZ services (`GetDeviceInformation`, `GetCapabilities`, `GetServices`, `GetNetworkInterfaces`, `GetProfiles`, `GetStreamUri`, `GetSnapshotUri`, encoder/source configurations, PTZ moves, home position and presets, ...).
+* **📡 ONVIF Profile T and Profile S** (not certified; see the [support matrix](docs/onvif_profile_t.md))
+  * **WS-Discovery** on UDP 3702 (multicast `239.255.255.250`): Probe, Resolve, Hello, Bye, configurable scopes.
+  * **SOAP services**: Device, Media, Media2, PTZ, Imaging, DeviceIO and Events (pull point and push notifications).
+  * **Streaming**: JPEG, H.264, H.265, G.711, G.726 and AAC over RTP/UDP, RTP/TCP, RTSP-over-HTTP and multicast, plus an ONVIF metadata track.
+  * **Configurable over ONVIF**: media profiles, encoders, imaging settings and OSD text (rendered into the video), users with three access levels.
   * **WS-Security UsernameToken** (PasswordDigest / PasswordText) as sent by ONVIF Device Manager, VMS/NVR software and `onvif-zeep`, in addition to HTTP Basic / Digest.
 * **🧭 Real-time virtual PTZ state machine**
   * Pan/tilt/zoom kept in memory and driven by VMS PTZ commands or the Web UI; two-way live sync with the dashboard pad over WebSocket (`/ws`).
@@ -65,6 +67,7 @@ docker run -d \
   -p 8554:8554 \
   -p 8080:8080 \
   -p 3702:3702/udp \
+  -p 8000-8003:8000-8003/udp \
   -v $(pwd)/config:/config \
   -v $(pwd)/media:/media \
   -e MOCKCAM_PASSWORD='choose-a-password' \
@@ -102,7 +105,7 @@ go build -o mockcam ./cmd/mockcam
 | `MOCKCAM_USER` / `MOCKCAM_PASSWORD` | Credentials of a new installation |
 | `MOCKCAM_PUBLIC_HOST` | Host name or IP advertised to clients (NAT, containers) |
 | `MOCKCAM_PUBLIC_HTTP_PORT` / `MOCKCAM_PUBLIC_RTSP_PORT` | Ports advertised when they are mapped to other numbers |
-| `MOCKCAM_RTP_PORT` | RTP port for RTSP over UDP (RTCP is the next one); `0` disables UDP. Default `8000`, but `0` in the Docker image |
+| `MOCKCAM_RTP_PORT` | RTP port for RTSP over UDP (RTCP is the next one, multicast the two after); `0` disables UDP and multicast. Default `8000`, but `0` in the Docker image |
 | `MOCKCAM_MEDIA_DIR` | Directory holding video files (default `/media`, `./media` on Windows) |
 | `CONFIG_PATH` | Configuration file path |
 
@@ -153,7 +156,9 @@ The `X-MockCam-Source` response header is `live` for encoder frames and `synthet
    http://<Host-IP>:8080/onvif/device_service
    ```
 4. Credentials: MockCam's user name and password, sent either as a WS-Security UsernameToken in the SOAP header (what ODM and most VMS do) or as HTTP Basic / Digest. `GetSnapshotUri` returns the JPEG endpoint above.
-5. Clients must have their clock within 5 minutes of MockCam for `PasswordDigest` tokens; `GetSystemDateAndTime` is unauthenticated so they can synchronise first.
+5. For events, subscribe with a pull point or `Subscribe`. A motion alarm is simulated while `enable_motion_box` is on, and `POST /api/events/alarm` raises motion or tamper alarms on demand.
+6. RTSP over UDP and multicast are off by default in the container image: set `MOCKCAM_RTP_PORT=8000` with `network_mode: host` (`compose.lan.yml` does both).
+7. Clients must have their clock within 5 minutes of MockCam for `PasswordDigest` tokens; `GetSystemDateAndTime` is unauthenticated so they can synchronise first.
 
 ### 5. MCP (AI agents)
 
@@ -280,6 +285,7 @@ Default configuration generated on first start (main / sub profile):
 | `rtsp_port` | RTSP listen port | `8554` |
 | `http_port` | Web UI, REST API, SOAP, MCP listen port | `8080` |
 | `onvif_port` | WS-Discovery multicast port | `3702` |
+| `rtp_port` | First of four UDP ports for RTP/RTCP (unicast and multicast); `MOCKCAM_RTP_PORT` overrides it, `0` disables UDP | `8000` |
 | `auth_type` | Authentication (`digest`, `basic`, `none`); applies to RTSP, ONVIF and Web / API / MCP | `digest` |
 | `auth_user` / `auth_pass` | Credentials; the API never returns the password | `admin` / random on first start |
 | `log_level` | `DEBUG`, `INFO`, `WARN`, `ERROR` (default `INFO` when omitted) | (omitted) |
@@ -293,7 +299,7 @@ Default configuration generated on first start (main / sub profile):
 | `name` | Display name | `MainStream-CBR-1080p` |
 | `source_mode` | `generate` (FFmpeg test pattern) or `file` (loop a video file) | `generate` |
 | `source_path` | Video file for `file` mode, inside the media directory (relative paths allowed); falls back to `generate` when missing. Scaled to the profile's resolution and frame rate | `""` |
-| `video.codec` | `H264`, `H265`, `VP9`, `AV1`. AV1 needs FFmpeg 8 or a recent player on both ends (the Docker image can send it) | `H264` |
+| `video.codec` | `H264`, `H265`, `MJPEG` (width and height must be multiples of 8, up to 2040), `VP9`, `AV1`. AV1 needs FFmpeg 8 or a recent player on both ends (the Docker image can send it) | `H264` |
 | `video.resolution` | `width` / `height` | `1920x1080` |
 | `video.framerate` | Frames per second | `30` |
 | `video.gop_size` | GOP length (keyframe interval) | `30` |
@@ -309,6 +315,10 @@ Default configuration generated on first start (main / sub profile):
 | `audio.mode` | `time_signal` (880 Hz beep), `time_signal_ja` / `time_signal_en` (spoken 117 clock + tones), `silent`, `noise`, `chime`, `source` (the file's audio) | `time_signal` |
 | `audio.codec` | `AAC`, `G711A` (PCMA), `G711U` (PCMU), `G726` | `AAC` |
 | `audio.bitrate_kbps` / `audio.sample_rate` | Audio bitrate (kbps) / sample rate (Hz) | `128` / `44100` |
+
+#### `onvif`
+
+Written by ONVIF clients (users, scopes, network settings, media profiles, imaging, OSD, metadata, multicast destinations); there is usually no need to edit it by hand. Network settings are virtual: they are stored and reported but not applied to the host.
 
 #### `ptz`
 
@@ -378,7 +388,8 @@ net.core.wmem_max = 16777216
 
 * [OpenAPI 3.1 specification](docs/openapi.yaml) — served at `/openapi.yaml`, browse it at `/api/docs` (Scalar)
 * [REST API & WebSocket notes (Japanese)](docs/rest_api.md)
-* [ONVIF Profile S details (Japanese)](docs/onvif_profile_s.md)
+* [ONVIF Profile T / S support matrix (Japanese)](docs/onvif_profile_t.md)
+* [ONVIF service details (Japanese)](docs/onvif_profile_s.md)
 * [Guide for AI coding agents](AGENTS.md) (Claude Code reads `CLAUDE.md`, GitHub Copilot reads `.github/copilot-instructions.md`)
 
 ---
