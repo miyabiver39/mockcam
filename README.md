@@ -38,10 +38,11 @@ A fully static Go binary and the 1:N zero-copy fan-out of `gortsplib/v5` let a s
   * **Configurable over ONVIF**: media profiles, encoders, imaging settings and OSD text (rendered into the video), users with three access levels.
   * **WS-Security UsernameToken** (PasswordDigest / PasswordText) as sent by ONVIF Device Manager, VMS/NVR software and `onvif-zeep`, in addition to HTTP Basic / Digest.
 * **🧭 Real-time virtual PTZ state machine**
-  * Pan/tilt/zoom kept in memory and driven by VMS PTZ commands or the Web UI; two-way live sync with the SVG radar in the dashboard over WebSocket (`/ws`).
+  * Pan/tilt/zoom kept in memory and driven by VMS PTZ commands or the Web UI; two-way live sync with the dashboard pad over WebSocket (`/ws`).
+  * PTZ moves the picture too (digital pan and zoom, up to 4x).
   * PTZ presets are saved to `settings.json` and shared between the REST API, MCP and ONVIF (`SetPreset` / `GotoPreset`).
 * **💻 Embedded Web dashboard, no build step**
-  * Tailwind CSS + Alpine.js dashboard embedded in the binary with Go's `embed`; 7 UI languages.
+  * A framework-free dashboard embedded with Go's `embed`; no CDN, so it works on an isolated network. 7 UI languages.
   * Live diagnostic log (including FFmpeg stderr), connected RTSP clients, config export / factory reset, one-click diagnostics bundle, third-party license notice.
 * **📖 OpenAPI 3.1 + Scalar API reference**
   * The management API is described in [`docs/openapi.yaml`](docs/openapi.yaml), served at `/openapi.yaml`, and rendered interactively at `/api/docs`.
@@ -68,6 +69,8 @@ docker run -d \
   -p 3702:3702/udp \
   -p 8000-8003:8000-8003/udp \
   -v $(pwd)/config:/config \
+  -v $(pwd)/media:/media \
+  -e MOCKCAM_PASSWORD='choose-a-password' \
   ghcr.io/miyabiver39/mockcam:latest
 ```
 
@@ -90,6 +93,24 @@ go build -o mockcam ./cmd/mockcam
 
 ---
 
+## 🔐 Before exposing it on a LAN
+
+* **Authentication**: the dashboard, REST API, WebSocket, MCP, snapshots, RTSP and ONVIF all use the same user name and password (unless `auth_type` is `none`). Browsers use the sign-in page; API and MCP clients send HTTP Basic / Digest. Only `/healthz` and the sign-in page are public.
+* **First password**: a new installation gets the user `admin` and a random password, printed once in the start-up log (`docker compose logs mockcam`). `MOCKCAM_USER` / `MOCKCAM_PASSWORD` set them instead. A `settings.json` from an earlier version keeps its password; the dashboard warns while it is still `admin1234`.
+* **No encryption**: HTTP and RTSP are plain text. Use it on a network you trust and do not expose it to the Internet.
+* **Discovery**: WS-Discovery is multicast and does not leave a Docker bridge network. On Linux use `docker compose -f compose.lan.yml up -d` (host networking). With Docker Desktop, enter the service address in the ONVIF client by hand.
+
+| Environment variable | Purpose |
+|---|---|
+| `MOCKCAM_USER` / `MOCKCAM_PASSWORD` | Credentials of a new installation |
+| `MOCKCAM_PUBLIC_HOST` | Host name or IP advertised to clients (NAT, containers) |
+| `MOCKCAM_PUBLIC_HTTP_PORT` / `MOCKCAM_PUBLIC_RTSP_PORT` | Ports advertised when they are mapped to other numbers |
+| `MOCKCAM_RTP_PORT` | RTP port for RTSP over UDP (RTCP is the next one, multicast the two after); `0` disables UDP and multicast. Default `8000`, but `0` in the Docker image |
+| `MOCKCAM_MEDIA_DIR` | Directory holding video files (default `/media`, `./media` on Windows) |
+| `CONFIG_PATH` | Configuration file path |
+
+---
+
 ## 📡 Connecting
 
 ### 1. Web dashboard
@@ -98,33 +119,30 @@ go build -o mockcam ./cmd/mockcam
 http://localhost:8080
 ```
 
-* **Status panel** — uptime, connected RTSP clients, packets / bitrate, worker state.
-* **Profile management** — resolution, FPS, GOP, bitrate (CBR/VBR), test pattern, OSD text, audio mode; changes hot-reload instantly. Add and delete profiles.
-* **PTZ radar & presets** — drive the camera with the D-pad, sliders or keyboard (`W/A/S/D`, arrows, `+/-`, `Space`) and save positions as presets.
-* **Live preview** — MJPEG stream of the real camera output, or periodic JPEG snapshots.
-* **Diagnostics** — live console log, connected clients, `settings.json` export, factory reset, downloadable diagnostics bundle.
-* **ℹ️ About** — version and third-party licenses; **API Reference** (Scalar) and **OpenAPI** links in the footer.
+* **Monitor** — channel list with running / failing state, the live picture, copyable playback URLs, PTZ with presets, and source, video, audio and overlay settings. "Apply" hot-reloads only that channel. When FFmpeg keeps exiting, its error is shown.
+* **Log / Connections** — system log with FFmpeg output, and the connected RTSP sessions.
+* **System** — authentication and password, settings and diagnostics export, factory reset, licences and the API reference.
 
 ### 2. VLC / ffplay
 
-Default credentials are `admin` / `admin1234`.
+Replace `PASSWORD` with yours. TCP always works. UDP works for a native run and with `compose.lan.yml`; the Docker image disables it by default, so players switch to TCP.
 
 ```bash
 # main stream (1080p 30fps CBR)
-ffplay rtsp://admin:admin1234@localhost:8554/live/Profile_1
+ffplay rtsp://admin:PASSWORD@localhost:8554/live/Profile_1
 
 # sub stream (720p 15fps VBR)
-ffplay rtsp://admin:admin1234@localhost:8554/live/Profile_2
+ffplay rtsp://admin:PASSWORD@localhost:8554/live/Profile_2
 ```
 
 ### 3. JPEG snapshot / MJPEG
 
 ```bash
 # single JPEG of the current picture (what RTSP clients see)
-curl -o snap.jpg http://localhost:8080/api/snapshot/Profile_1
+curl -u admin:PASSWORD -o snap.jpg http://localhost:8080/api/snapshot/Profile_1
 
 # MJPEG stream (~5 fps), e.g. in a browser or VMS "MJPEG camera" input
-ffplay http://localhost:8080/api/mjpeg/Profile_1
+ffplay http://admin:PASSWORD@localhost:8080/api/mjpeg/Profile_1
 ```
 
 The `X-MockCam-Source` response header is `live` for encoder frames and `synthetic` while the worker has not produced a frame yet (e.g. right after start-up or when FFmpeg is missing).
@@ -137,9 +155,9 @@ The `X-MockCam-Source` response header is `live` for encoder frames and `synthet
    ```text
    http://<Host-IP>:8080/onvif/device_service
    ```
-4. Credentials: `admin` / `admin1234`, sent either as a WS-Security UsernameToken in the SOAP header (what ODM and most VMS do) or as HTTP Basic / Digest. `GetSnapshotUri` returns the JPEG endpoint above.
+4. Credentials: MockCam's user name and password, sent either as a WS-Security UsernameToken in the SOAP header (what ODM and most VMS do) or as HTTP Basic / Digest. `GetSnapshotUri` returns the JPEG endpoint above.
 5. For events, subscribe with a pull point or `Subscribe`. A motion alarm is simulated while `enable_motion_box` is on, and `POST /api/events/alarm` raises motion or tamper alarms on demand.
-6. RTSP over UDP needs `8000-8003/udp` published. Multicast usually requires `network_mode: host`.
+6. RTSP over UDP and multicast are off by default in the container image: set `MOCKCAM_RTP_PORT=8000` with `network_mode: host` (`compose.lan.yml` does both).
 7. Clients must have their clock within 5 minutes of MockCam for `PasswordDigest` tokens; `GetSystemDateAndTime` is unauthenticated so they can synchronise first.
 
 ### 5. MCP (AI agents)
@@ -149,7 +167,11 @@ Streamable HTTP — add to your MCP client configuration:
 ```json
 {
   "mcpServers": {
-    "mockcam": { "type": "http", "url": "http://localhost:8080/mcp" }
+    "mockcam": {
+      "type": "http",
+      "url": "http://localhost:8080/mcp",
+      "headers": { "Authorization": "Basic <base64 of user:password>" }
+    }
   }
 }
 ```
@@ -183,7 +205,7 @@ Default configuration generated on first start (main / sub profile):
     "onvif_port": 3702,
     "auth_type": "digest",
     "auth_user": "admin",
-    "auth_pass": "admin1234",
+    "auth_pass": "(random on first start)",
     "device_info": {
       "manufacturer": "MockCam Standard",
       "model": "MC-Pro-S",
@@ -206,7 +228,7 @@ Default configuration generated on first start (main / sub profile):
         "bitrate_mode": "CBR",
         "bitrate_limit_kbps": 4000,
         "quality": 5,
-        "show_clock": false,
+        "show_clock": true,
         "enable_noise": false,
         "enable_motion_box": false
       },
@@ -231,7 +253,7 @@ Default configuration generated on first start (main / sub profile):
         "bitrate_mode": "VBR",
         "bitrate_limit_kbps": 1000,
         "quality": 3,
-        "show_clock": false,
+        "show_clock": true,
         "enable_noise": false,
         "enable_motion_box": false
       },
@@ -263,9 +285,9 @@ Default configuration generated on first start (main / sub profile):
 | `rtsp_port` | RTSP listen port | `8554` |
 | `http_port` | Web UI, REST API, SOAP, MCP listen port | `8080` |
 | `onvif_port` | WS-Discovery multicast port | `3702` |
-| `rtp_port` | First of four UDP ports for RTP/RTCP (unicast and multicast) | `8000` |
-| `auth_type` | Authentication (`digest`, `basic`, `none`); applies to RTSP and ONVIF SOAP | `digest` |
-| `auth_user` / `auth_pass` | Credentials | `admin` / `admin1234` |
+| `rtp_port` | First of four UDP ports for RTP/RTCP (unicast and multicast); `MOCKCAM_RTP_PORT` overrides it, `0` disables UDP | `8000` |
+| `auth_type` | Authentication (`digest`, `basic`, `none`); applies to RTSP, ONVIF and Web / API / MCP | `digest` |
+| `auth_user` / `auth_pass` | Credentials; the API never returns the password | `admin` / random on first start |
 | `log_level` | `DEBUG`, `INFO`, `WARN`, `ERROR` (default `INFO` when omitted) | (omitted) |
 | `device_info.*` | Manufacturer, model, firmware, serial and hardware ID returned by ONVIF `GetDeviceInformation`. `firmware_version` is always synced to the running MockCam version | see above |
 
@@ -276,8 +298,8 @@ Default configuration generated on first start (main / sub profile):
 | `token` | Identifier (`[A-Za-z0-9_-]{1,64}`); used in the RTSP path `/live/<token>` and as the ONVIF profile token | `Profile_1` |
 | `name` | Display name | `MainStream-CBR-1080p` |
 | `source_mode` | `generate` (FFmpeg test pattern) or `file` (loop a video file) | `generate` |
-| `source_path` | Video file for `file` mode (under `/media` in the container); falls back to `generate` when missing | `""` |
-| `video.codec` | `H264`, `H265`, `MJPEG` (width and height must be multiples of 8, up to 2040), `VP9`, `AV1` | `H264` |
+| `source_path` | Video file for `file` mode, inside the media directory (relative paths allowed); falls back to `generate` when missing. Scaled to the profile's resolution and frame rate | `""` |
+| `video.codec` | `H264`, `H265`, `MJPEG` (width and height must be multiples of 8, up to 2040), `VP9`, `AV1`. AV1 needs FFmpeg 8 or a recent player on both ends (the Docker image can send it) | `H264` |
 | `video.resolution` | `width` / `height` | `1920x1080` |
 | `video.framerate` | Frames per second | `30` |
 | `video.gop_size` | GOP length (keyframe interval) | `30` |
@@ -286,11 +308,11 @@ Default configuration generated on first start (main / sub profile):
 | `video.quality` | Reserved (not used by the encoder yet) | `5` |
 | `video.pattern` | Test pattern (`testsrc2`, `smptebars`, `allrgb`, `mptestsrc`), `generate` mode only | `testsrc2` |
 | `video.osd_text` | Custom overlay text (top-left) | `""` |
-| `video.show_clock` | Draw the ISO 8601 clock with milliseconds at the bottom (always drawn when `osd_text` is empty) | `false` |
+| `video.show_clock` | Draw the ISO 8601 clock with milliseconds at the bottom | `true` |
 | `video.enable_noise` | Add sensor grain | `false` |
 | `video.enable_motion_box` | Draw a moving red box for motion-detection tests | `false` |
 | `audio.enabled` | Whether an audio track is present | `true` |
-| `audio.mode` | `time_signal` (880 Hz beep), `time_signal_ja` / `time_signal_en` (spoken 117 clock + tones), `silent`, `noise`, `chime` | `time_signal` |
+| `audio.mode` | `time_signal` (880 Hz beep), `time_signal_ja` / `time_signal_en` (spoken 117 clock + tones), `silent`, `noise`, `chime`, `source` (the file's audio) | `time_signal` |
 | `audio.codec` | `AAC`, `G711A` (PCMA), `G711U` (PCMU), `G726` | `AAC` |
 | `audio.bitrate_kbps` / `audio.sample_rate` | Audio bitrate (kbps) / sample rate (Hz) | `128` / `44100` |
 
@@ -378,7 +400,7 @@ MockCam is released under the [MIT License](LICENSE).
 
 ### Third-party components
 
-The following third-party components are bundled with or used by MockCam. The same list is available from the dashboard's "ℹ️ About" dialog and `GET /api/licenses` (`internal/licenses` is the single source of truth).
+The following third-party components are bundled with or used by MockCam. The same list is available from the dashboard's "System" tab and `GET /api/licenses` (`internal/licenses` is the single source of truth).
 
 | Component | License | Copyright |
 |---|---|---|
@@ -391,8 +413,6 @@ The following third-party components are bundled with or used by MockCam. The sa
 | segmentio/encoding, yosida95/uritemplate | MIT / BSD-3-Clause | Segment.io, Inc. / Kohei YOSHIDA |
 | go.yaml.in/yaml/v3 | MIT / Apache-2.0 | Kirill Simonov, Canonical Ltd |
 | golang.org/x/net, x/sys, x/sync, x/time, x/oauth2, Go standard library | BSD-3-Clause | The Go Authors |
-| [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) (Play CDN) | MIT | Tailwind Labs, Inc. |
-| [Alpine.js](https://github.com/alpinejs/alpine) | MIT | Caleb Porzio and contributors |
 | [Scalar API Reference](https://github.com/scalar/scalar) (CDN, `/api/docs`) | MIT | Scalar |
 | [FFmpeg](https://ffmpeg.org/) (external process) | GPL-2.0-or-later / LGPL-2.1-or-later | the FFmpeg developers |
 | [espeak-ng](https://github.com/espeak-ng/espeak-ng) (external process) | GPL-3.0-or-later | eSpeak NG contributors |

@@ -1,0 +1,20 @@
+# Linux hosts: share the host network so that ONVIF WS-Discovery (multicast)
+# reaches the LAN and clients see the host's real address.
+#
+#   docker compose -f compose.lan.yml up -d
+services:
+  mockcam:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: mockcam:latest
+    container_name: mockcam
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./config:/config
+      - ./media:/media
+    environment:
+      - TZ=UTC
+      - MOCKCAM_RTP_PORT=8000
+      - MOCKCAM_PASSWORD=${MOCKCAM_PASSWORD:-}

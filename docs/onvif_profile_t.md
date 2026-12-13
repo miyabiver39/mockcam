@@ -51,8 +51,8 @@ Profile T (v1.0) と Profile S (v1.3) の必須機能、および MockCam が備
 * **ネットワーク設定は仮想**で、値を保存して返すだけでコンテナの設定は変わらない。HTTP / RTSP ポートは `server` 設定でのみ変更できる。
 * 未対応（条件付き必須で、MockCam が該当機能を持たないもの）: HTTPS、音声出力・バックチャネル、アナリティクス、フォーカス、リレー・デジタル入力、補助コマンド、IP アドレスフィルター、Dynamic DNS、Zero Configuration、映像ソースモード、JPEG の RTP ヘッダー拡張。
 * Media (ver10) は H.265 を表現できないため、H.265 のプロファイルには映像エンコーダー構成が含まれない。Media2 を使用する。
-* REST API（`/api/*`）には認証が無い。ONVIF のユーザー権限は REST API には適用されない。
-* UDP で受信する場合はポート 8000–8003/udp の公開が必要。マルチキャストは通常 Docker のブリッジネットワークを越えないため、`network_mode: host` を使用する。
+* REST API・ダッシュボード・MCP は管理者アカウントのみ利用できる。ONVIF の Operator / User アカウントは `GetSnapshotUri` が返す `/api/snapshot/` の取得だけが可能。
+* コンテナイメージでは RTP/UDP とマルチキャストは既定で無効（`MOCKCAM_RTP_PORT=0`）。Profile T の UDP 配信を使うには `compose.lan.yml`（`MOCKCAM_RTP_PORT=8000`、ホストネットワーク）で起動する。ポートは 8000–8003/udp。マルチキャストは通常 Docker のブリッジネットワークを越えないため、`network_mode: host` を使用する。
 
 ## 5. 検証
 

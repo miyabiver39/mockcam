@@ -1,7 +1,9 @@
 package web
 
 import (
+	"net"
 	"net/http"
+	"strings"
 
 	"mockcam/internal/config"
 	"mockcam/internal/licenses"
@@ -18,7 +20,7 @@ func (h *APIHandler) handleStatus(w http.ResponseWriter, r *http.Request) {
 func (h *APIHandler) handleConfig(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, http.StatusOK, h.cfgMgr.Get())
+		writeJSON(w, http.StatusOK, h.core.PublicConfig())
 	case http.MethodPut:
 		var updated config.Config
 		if err := readJSON(r, &updated); err != nil {
@@ -29,9 +31,12 @@ func (h *APIHandler) handleConfig(w http.ResponseWriter, r *http.Request) {
 			writeCoreError(w, err)
 			return
 		}
+		if h.onCredentialsChanged != nil {
+			h.onCredentialsChanged(w, r)
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"status": "ok",
-			"server": updated.Server,
+			"server": h.core.PublicConfig().Server,
 		})
 	default:
 		methodNotAllowed(w)
@@ -96,6 +101,32 @@ func (h *APIHandler) handleDiagnosticsExport(w http.ResponseWriter, r *http.Requ
 	}
 	w.Header().Set("Content-Disposition", "attachment; filename=mockcam-diagnostics.json")
 	writeJSON(w, http.StatusOK, h.core.Diagnostics())
+}
+
+// handleURLs lists the playable URLs, credentials included, for the host the
+// caller used.
+func (h *APIHandler) handleURLs(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	host := r.Host
+	if name, _, err := net.SplitHostPort(r.Host); err == nil {
+		host = name
+	}
+	if strings.Contains(host, ":") { // IPv6 literal
+		host = "[" + strings.Trim(host, "[]") + "]"
+	}
+	writeJSON(w, http.StatusOK, h.core.URLs(host))
+}
+
+// handleMedia lists the files that can be used as video sources.
+func (h *APIHandler) handleMedia(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"directory": config.MediaDir(), "files": h.core.Media()})
 }
 
 // handleLicenses serves the third-party attribution list shown in the UI.

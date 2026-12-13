@@ -1,79 +1,39 @@
 ---
 name: mockcam-webui-i18n
 description: >-
-  Use this skill when modifying or extending the embedded Web Dashboard in internal/web/static/index.html.
-  Covers Alpine.js state management, adding new i18n translations, WebSocket message handling,
-  compact 2-column layout guidelines, and asset referencing.
+  Use this skill when modifying or extending the embedded Web Dashboard in internal/web/static/.
+  Covers the file layout, adding i18n strings, the visual rules, API access and live updates.
 ---
 
 # MockCam Web UI & i18n Guide
 
-The MockCam frontend is a single-file static application embedded into the binary using `go:embed`:
-- File path: `internal/web/static/index.html`
-- Frameworks: Tailwind CSS (CDN) + Alpine.js (CDN)
+Plain HTML, CSS and JavaScript embedded with `go:embed`. No framework, no CDN, no build step:
+the dashboard must work on an isolated test network.
 
-## 1. i18n Translation Conventions
+| File | Content |
+|---|---|
+| `index.html` / `app.js` | Dashboard (Monitor, Log, Connections, System) |
+| `login.html` / `login.js` | Sign-in page |
+| `app.css` | All styles, dark by default, light via `prefers-color-scheme` |
+| `i18n.js` | Strings for ja, en, zh, ko, es, fr, de and the language selector |
 
-All UI text is internationalized via Alpine.js `t(key)` helper.
+Public (no sign-in) assets are listed in `publicPaths` (`internal/web/security.go`).
 
-### Supported Languages
-1. `ja` (Japanese) - Default
-2. `en` (English)
-3. `zh` (Simplified Chinese)
-4. `ko` (Korean)
-5. `es` (Spanish)
-6. `fr` (French)
-7. `de` (German)
+## i18n
 
-### Adding New Keys
-Whenever a new button, setting, option, or tooltip is added:
-1. Add the key to `i18nData` for all 7 languages:
-   ```javascript
-   ja: { ... my_new_key: '説明テキスト' },
-   en: { ... my_new_key: 'Description text' },
-   zh: { ... my_new_key: '说明文字' },
-   ko: { ... my_new_key: '설명 텍스트' },
-   es: { ... my_new_key: 'Texto descriptivo' },
-   fr: { ... my_new_key: 'Texte descriptif' },
-   de: { ... my_new_key: 'Beschreibungstext' }
-   ```
-2. Reference in HTML using:
-   ```html
-   <span x-text="t('my_new_key')">Fallback</span>
-   ```
+Add every new key to all 7 languages in `i18n.js`. Static text uses `data-i18n="key"`;
+scripts call `t('key')`.
 
-## 2. Layout Guidelines: Compact 2-Column Structure
+## Visual rules
 
-To prevent excessive vertical scrolling:
-- Group forms into 2-column grids (`grid grid-cols-1 md:grid-cols-2 gap-4`).
-- Group related video controls (resolution, framerate, bitrate, GOP) in one card and audio/source controls in the adjacent column.
-- Use badge chips and compact input rows (`text-xs` or `text-sm`, `py-1.5 px-2.5`).
+A control surface, not a landing page: flat surfaces divided by hairlines, one accent colour,
+monospaced tabular numerals for values, square corners. No gradients, glows, card grids,
+emoji icons or decorative badges. Colours come from the variables in `app.css`.
 
-## 3. Real-Time Streaming & WebSocket Updates
+## API access and live updates
 
-- **WebSocket (`/ws`)**:
-  - Receives live JSON events: `type === 'ptz'`, `type === 'status'`, `type === 'log'`.
-  - Pushes PTZ updates to server: `ws.send(JSON.stringify({ action: 'ptz_move', pan: ..., tilt: ..., zoom: ... }))`.
-- **Live In-Browser MJPEG (`/api/mjpeg/:token`)**:
-  - Live video preview stream via `multipart/x-mixed-replace`.
-  - Toggle between static snapshot polling and live stream using `liveMJPEG` boolean state.
-- **PTZ Keyboard Controls**:
-  - Bound in `setupKeyboardPTZ()`: `W/A/S/D`, arrow keys, `+/-` zoom, `Space` home.
-  - Automatically disabled when focusing `input`, `textarea`, or `select` elements.
-
-## 4. About / Licenses Modal
-
-- The header "ℹ️" button and the footer link call `openLicenses()`, which lazily fetches `GET /api/licenses` and opens `showLicenseModal`.
-- Component data comes from `internal/licenses/licenses.go` (single source of truth). Do **not** hard-code library names in the HTML; add new dependencies there and `licenses_test.go` will cross-check `go.mod` and the CDN `<script>` tags.
-- Group headings use the keys `licenses_kind_go|frontend|runtime|tts|font` — add translations for all 7 languages when adding a kind.
-
-## 5. API Reference Links
-
-The footer links to `/api/docs` (Scalar UI rendering `docs/openapi.yaml`) and `/openapi.yaml`; the link label uses the i18n key `link_api_docs`.
-
-## 6. Static Asset References
-
-- Assets reside in `internal/web/static/` and are served at root (`/`):
-  - `favicon.png` -> `<link rel="icon" type="image/png" href="/favicon.png">`
-  - `favicon.ico` -> `<link rel="shortcut icon" href="/favicon.ico">`
-  - Emblem image -> `<img src="/favicon.png" class="w-8 h-8 rounded-lg shadow-md ...">`
+- Use the `api()` helper: it sends `X-MockCam-UI: 1` and returns to `/login` on `401`.
+- Insert server data with `textContent` (the `el()` helper), never `innerHTML`.
+- `/ws` pushes `ptz` and `log` messages; status and clients are polled.
+- Do not overwrite the profile editor while it has unapplied changes (`state.dirty`).
+- New third-party code goes in `internal/licenses/licenses.go`.

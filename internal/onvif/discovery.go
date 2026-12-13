@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/net/ipv4"
 
 	"mockcam/internal/config"
 )
@@ -60,6 +62,7 @@ func (d *DiscoveryServer) Start() error {
 	}
 
 	d.conn = conn
+	joinInterfaces(conn, multicastAddr.IP)
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
@@ -69,6 +72,25 @@ func (d *DiscoveryServer) Start() error {
 	log.Printf("[onvif] WS-Discovery listening on 239.255.255.250:%d", port)
 	d.Announce(true)
 	return nil
+}
+
+// joinInterfaces subscribes to the discovery group on every multicast
+// interface. ListenMulticastUDP alone joins only the system default, which on a
+// host with virtual adapters is often not the LAN the VMS probes from.
+func joinInterfaces(conn *net.UDPConn, group net.IP) {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return
+	}
+	pc := ipv4.NewPacketConn(conn)
+	for i := range interfaces {
+		ifc := &interfaces[i]
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagMulticast == 0 {
+			continue
+		}
+		// The default interface is already joined; its error is expected.
+		_ = pc.JoinGroup(ifc, &net.UDPAddr{IP: group})
+	}
 }
 
 // Close says Bye and stops the WS-Discovery server.
@@ -123,7 +145,7 @@ func (d *DiscoveryServer) handleProbe(data []byte, src *net.UDPAddr) {
 	if !discoverable(cfg) {
 		return
 	}
-	localIP := getOutboundIP(src.IP)
+	localIP := advertisedIP(src.IP)
 
 	var fullPayload []byte
 	var err error
@@ -146,7 +168,7 @@ func (d *DiscoveryServer) handleProbe(data []byte, src *net.UDPAddr) {
 		log.Printf("[onvif] Failed to send ProbeMatches to %s: %v", src.String(), err)
 		return
 	}
-	log.Printf("[onvif] Sent discovery reply to %s (XAddrs: http://%s:%d/onvif/device_service)", src.String(), localIP, cfg.Server.HTTPPort)
+	log.Printf("[onvif] Sent discovery reply to %s (XAddrs: http://%s:%d/onvif/device_service)", src.String(), localIP, config.PublicHTTPPort(cfg.Server))
 }
 
 // ProbeMessageID extracts the WS-Addressing MessageID from a Probe so the
@@ -163,7 +185,7 @@ func ProbeMessageID(probe []byte) string {
 // BuildProbeMatches renders the WS-Discovery ProbeMatches reply for a Probe
 // received from a client, advertising the device service at localIP.
 func BuildProbeMatches(probe []byte, localIP string, cfg config.Config) ([]byte, error) {
-	xAddr := fmt.Sprintf("http://%s:%d/onvif/device_service", localIP, cfg.Server.HTTPPort)
+	xAddr := fmt.Sprintf("http://%s:%d/onvif/device_service", localIP, config.PublicHTTPPort(cfg.Server))
 
 	resp := ProbeMatchesEnvelope{
 		SoapAttr: "http://www.w3.org/2003/05/soap-envelope",
@@ -253,7 +275,7 @@ func discoveryMessage(action, to, relatesTo, sequence, body string) []byte {
 
 func deviceDescription(cfg config.Config, localIP string) string {
 	return fmt.Sprintf(`<a:EndpointReference><a:Address>%s</a:Address></a:EndpointReference><d:Types>dn:NetworkVideoTransmitter tds:Device</d:Types><d:Scopes>%s</d:Scopes><d:XAddrs>http://%s:%d/onvif/device_service</d:XAddrs><d:MetadataVersion>1</d:MetadataVersion>`,
-		endpointAddress(cfg), xmlEscape(scopeList(cfg)), localIP, cfg.Server.HTTPPort)
+		endpointAddress(cfg), xmlEscape(scopeList(cfg)), localIP, config.PublicHTTPPort(cfg.Server))
 }
 
 // buildResolveMatches answers a Resolve for this device, or returns nil.
@@ -279,7 +301,7 @@ func (d *DiscoveryServer) Announce(online bool) {
 	dest := &net.UDPAddr{IP: net.ParseIP("239.255.255.250"), Port: port}
 	action, body := "Bye", "<d:Bye><a:EndpointReference><a:Address>"+endpointAddress(cfg)+"</a:Address></a:EndpointReference></d:Bye>"
 	if online {
-		action, body = "Hello", "<d:Hello>"+deviceDescription(cfg, getOutboundIP(dest.IP))+"</d:Hello>"
+		action, body = "Hello", "<d:Hello>"+deviceDescription(cfg, advertisedIP(dest.IP))+"</d:Hello>"
 	}
 	sequence := fmt.Sprintf(`<d:AppSequence InstanceId="%d" MessageNumber="%d"/>`, d.instance, d.sequence.Add(1))
 	message := discoveryMessage(action, "urn:schemas-xmlsoap-org:ws:2005:04:discovery", "", sequence, body)
@@ -293,6 +315,15 @@ func (d *DiscoveryServer) Announce(online bool) {
 // survives restarts.
 func DeviceUUID(serial string) string {
 	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("mockcam:"+serial)).String()
+}
+
+// advertisedIP is the host put into discovery messages sent to dest: the
+// configured public host, or the local address that routes to dest.
+func advertisedIP(dest net.IP) string {
+	if host := os.Getenv(config.PublicHostEnv); host != "" {
+		return host
+	}
+	return getOutboundIP(dest)
 }
 
 func getOutboundIP(dest net.IP) string {

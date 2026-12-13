@@ -30,6 +30,7 @@ type Server struct {
 	onvifSrv   *onvif.Server
 	httpServer *http.Server
 	mounts     map[string]http.Handler
+	guard      *guard
 }
 
 // NewServer creates a new Web server. superv, rtspSrv and frameSrc may be nil.
@@ -54,6 +55,7 @@ func NewServerWith(core *camera.Controller, authenticator *auth.Authenticator, o
 		apiHandler: NewAPIHandlerWith(core, ts),
 		onvifSrv:   onvifSrv,
 		mounts:     make(map[string]http.Handler),
+		guard:      newGuard(core.Config(), authenticator),
 	}
 }
 
@@ -75,7 +77,18 @@ func (s *Server) Handler() (http.Handler, error) {
 	if s.onvifSrv != nil {
 		s.onvifSrv.RegisterRoutes(mux)
 	}
+	// Changing credentials invalidates sessions; keep the caller signed in.
+	s.apiHandler.onCredentialsChanged = func(w http.ResponseWriter, r *http.Request) {
+		if _, err := r.Cookie(sessionCookie); err == nil {
+			_ = s.guard.startSession(w, r)
+		}
+	}
 	s.apiHandler.RegisterRoutes(mux)
+	mux.HandleFunc("/api/login", s.guard.handleLogin)
+	mux.HandleFunc("/api/logout", s.guard.handleLogout)
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok\n"))
+	})
 	for pattern, h := range s.mounts {
 		mux.Handle(pattern, h)
 	}
@@ -84,8 +97,27 @@ func (s *Server) Handler() (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to load embedded static filesystem: %w", err)
 	}
-	mux.Handle("/", http.FileServer(http.FS(staticFS)))
-	return mux, nil
+	files := http.FileServer(http.FS(staticFS))
+	mux.Handle("/", noCache(files))
+	mux.HandleFunc("/login", func(w http.ResponseWriter, r *http.Request) {
+		page, err := fs.ReadFile(staticFS, "login.html")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(page)
+	})
+	return s.guard.wrap(mux), nil
+}
+
+// noCache makes browsers revalidate the embedded UI after an upgrade.
+func noCache(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Start launches the HTTP server for Web UI, REST API, and ONVIF SOAP services.

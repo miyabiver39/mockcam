@@ -3,7 +3,6 @@
 package rtsp
 
 import (
-	"cmp"
 	"fmt"
 	"log"
 	"net"
@@ -32,6 +31,26 @@ type clientSessionRecord struct {
 	transport string
 }
 
+func transportName(session *gortsplib.ServerSession) string {
+	if session != nil {
+		if t := session.Transport(); t != nil {
+			switch t.Protocol {
+			case gortsplib.ProtocolUDP:
+				return "UDP/RTP"
+			case gortsplib.ProtocolUDPMulticast:
+				return "UDP multicast"
+			}
+		}
+	}
+	return "TCP/RTP"
+}
+
+// publisher is an announced publish session.
+type publisher struct {
+	token string
+	order uint64 // later announcements have a higher number
+}
+
 // Server handles RTSP streaming and fanout.
 type Server struct {
 	cfgMgr     *config.Manager
@@ -46,7 +65,8 @@ type Server struct {
 	sources     map[string]*source // active publishers, by stream profile token
 	pushTargets map[string]*net.UDPAddr
 	epoch       time.Time
-	publishers  map[*gortsplib.ServerSession]string
+	publishers  map[*gortsplib.ServerSession]publisher
+	announced   uint64 // publish sessions announced so far
 	readers     map[*gortsplib.ServerSession]*clientSessionRecord
 	connCount   int64
 	readerSeq   int64
@@ -66,7 +86,7 @@ func NewServer(cfgMgr *config.Manager, authenticator CredentialValidator) *Serve
 		sources:     make(map[string]*source),
 		pushTargets: make(map[string]*net.UDPAddr),
 		epoch:       now(),
-		publishers:  make(map[*gortsplib.ServerSession]string),
+		publishers:  make(map[*gortsplib.ServerSession]publisher),
 		readers:     make(map[*gortsplib.ServerSession]*clientSessionRecord),
 		writeQueue:  8192,
 	}
@@ -81,31 +101,33 @@ func (s *Server) Start() error {
 	}
 	s.rtspAddress = fmt.Sprintf(":%d", port)
 
-	rtpPort := cfg.Server.RTPPort
-	if rtpPort <= 0 {
-		rtpPort = 8000
-	}
-	// Besides RTP over TCP and RTSP-over-HTTP tunnelling (same TCP port), offer
-	// RTP over UDP unicast and multicast.
+	// Sender reports are generated per reader so that players can keep audio
+	// and video in sync.
 	s.rtspServer = &gortsplib.Server{
-		Handler:           s,
-		RTSPAddress:       s.rtspAddress,
-		WriteQueueSize:    s.writeQueue,
-		UDPRTPAddress:     fmt.Sprintf(":%d", rtpPort),
-		UDPRTCPAddress:    fmt.Sprintf(":%d", rtpPort+1),
-		MulticastIPRange:  "239.0.64.0/24",
-		MulticastRTPPort:  rtpPort + 2,
-		MulticastRTCPPort: rtpPort + 3,
+		Handler:        s,
+		RTSPAddress:    s.rtspAddress,
+		WriteQueueSize: s.writeQueue,
 	}
 
-	log.Printf("[rtsp] Starting RTSP server on %s (UDP %d-%d)...", s.rtspAddress, rtpPort, rtpPort+3)
-	err := s.rtspServer.Start()
-	if err != nil {
-		log.Printf("[rtsp] Warning: UDP transport unavailable (%v); serving RTP over TCP only", err)
+	log.Printf("[rtsp] Starting RTSP server on %s...", s.rtspAddress)
+
+	// Besides RTP over TCP and RTSP-over-HTTP tunnelling (same TCP port), offer
+	// RTP over UDP unicast and multicast unless it is disabled.
+	if rtpPort := config.RTPPort(cfg.Server); rtpPort > 0 {
+		s.rtspServer.UDPRTPAddress = fmt.Sprintf(":%d", rtpPort)
+		s.rtspServer.UDPRTCPAddress = fmt.Sprintf(":%d", rtpPort+1)
+		s.rtspServer.MulticastIPRange = "239.0.64.0/24"
+		s.rtspServer.MulticastRTPPort = rtpPort + 2
+		s.rtspServer.MulticastRTCPPort = rtpPort + 3
+		err := s.rtspServer.Start()
+		if err == nil {
+			log.Printf("[rtsp] UDP transport on ports %d-%d", rtpPort, rtpPort+3)
+			return nil
+		}
+		log.Printf("[rtsp] UDP transport unavailable (%v); serving TCP only", err)
 		s.rtspServer = &gortsplib.Server{Handler: s, RTSPAddress: s.rtspAddress, WriteQueueSize: s.writeQueue}
-		err = s.rtspServer.Start()
 	}
-	return err
+	return s.rtspServer.Start()
 }
 
 // Close gracefully closes the RTSP server and all streams.
@@ -206,7 +228,8 @@ func (s *Server) OnSessionClose(ctx *gortsplib.ServerHandlerOnSessionCloseCtx) {
 		delete(s.readers, ctx.Session)
 	}
 
-	if token, ok := s.publishers[ctx.Session]; ok {
+	if pub, ok := s.publishers[ctx.Session]; ok {
+		token := pub.token
 		delete(s.publishers, ctx.Session)
 		// A replaced publisher going away changes nothing.
 		if src := s.sources[token]; src != nil && src.session == ctx.Session {
@@ -223,13 +246,16 @@ func (s *Server) promote(token string, session *gortsplib.ServerSession, desc *d
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var old *gortsplib.ServerSession
+	order := s.publishers[session].order
 	if src := s.sources[token]; src != nil {
-		if src.session == session {
+		// A replaced encoder may still have packets in flight; letting it
+		// take the stream back would disconnect its successor.
+		if src.session == session || src.order > order {
 			return nil
 		}
 		old = src.session
 	}
-	s.sources[token] = &source{session: session, desc: desc}
+	s.sources[token] = &source{session: session, desc: desc, order: order}
 	s.rebuildLocked()
 	return old
 }
@@ -248,7 +274,11 @@ func (s *Server) lookup(path string) (*gortsplib.ServerStream, bool) {
 func (s *Server) OnDescribe(ctx *gortsplib.ServerHandlerOnDescribeCtx) (*base.Response, *gortsplib.ServerStream, error) {
 	remoteAddr := remoteAddrOf(ctx.Conn)
 	if resp := s.checkAuth(ctx.Request, false, remoteAddr); resp != nil {
-		logger.Warnf("rtsp", "Unauthorized DESCRIBE from %s for path '%s'", remoteAddr, ctx.Path)
+		// A first request without credentials is the normal start of the
+		// challenge; only rejected credentials are worth a warning.
+		if len(ctx.Request.Header["Authorization"]) > 0 {
+			logger.Warnf("rtsp", "Rejected credentials on DESCRIBE from %s for path '%s'", remoteAddr, ctx.Path)
+		}
 		return resp, nil, nil
 	}
 
@@ -268,7 +298,8 @@ func (s *Server) OnAnnounce(ctx *gortsplib.ServerHandlerOnAnnounceCtx) (*base.Re
 
 	token := normalizePath(ctx.Path)
 	s.mu.Lock()
-	s.publishers[ctx.Session] = token
+	s.announced++
+	s.publishers[ctx.Session] = publisher{token: token, order: s.announced}
 	_, live := s.sources[token]
 	s.mu.Unlock()
 
@@ -309,11 +340,7 @@ func (s *Server) OnPlay(ctx *gortsplib.ServerHandlerOnPlayCtx) (*base.Response, 
 		remoteIP:  remoteIP,
 		path:      token,
 		startTime: s.now(),
-	}
-	if ctx.Session != nil {
-		if tr := ctx.Session.Transport(); tr != nil {
-			rec.transport = tr.Protocol.String() + "/RTP"
-		}
+		transport: transportName(ctx.Session),
 	}
 	s.readers[ctx.Session] = rec
 	active := len(s.readers)
@@ -326,8 +353,9 @@ func (s *Server) OnPlay(ctx *gortsplib.ServerHandlerOnPlayCtx) (*base.Response, 
 // OnRecord is called when a publisher starts publishing.
 func (s *Server) OnRecord(ctx *gortsplib.ServerHandlerOnRecordCtx) (*base.Response, error) {
 	s.mu.RLock()
-	token, ok := s.publishers[ctx.Session]
+	pub, ok := s.publishers[ctx.Session]
 	s.mu.RUnlock()
+	token := pub.token
 
 	if !ok {
 		return &base.Response{StatusCode: base.StatusBadRequest}, nil
@@ -344,7 +372,11 @@ func (s *Server) OnRecord(ctx *gortsplib.ServerHandlerOnRecordCtx) (*base.Respon
 			s.mu.RUnlock()
 			return
 		}
+		superseded := src != nil && src.order > pub.order
 		s.mu.RUnlock()
+		if superseded {
+			return
+		}
 		// A waiting publisher takes over at its first video packet, which a
 		// freshly started encoder always sends as a key frame.
 		if medi.Type == description.MediaTypeVideo {
@@ -352,7 +384,10 @@ func (s *Server) OnRecord(ctx *gortsplib.ServerHandlerOnRecordCtx) (*base.Respon
 				old.Close()
 			}
 			s.mu.RLock()
-			s.forward(token, session, medi.Type, pkt)
+			// A newer publisher may have taken over in the meantime.
+			if src := s.sources[token]; src != nil && src.session == session {
+				s.forward(token, session, medi.Type, pkt)
+			}
 			s.mu.RUnlock()
 		}
 	})
@@ -387,7 +422,7 @@ func (s *Server) GetClients() []ClientInfo {
 			ID:        rec.id,
 			RemoteIP:  rec.remoteIP,
 			Path:      rec.path,
-			Transport: cmp.Or(rec.transport, "TCP/RTP"),
+			Transport: rec.transport,
 			Duration:  int64(now.Sub(rec.startTime).Seconds()),
 		})
 	}

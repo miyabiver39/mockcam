@@ -274,7 +274,7 @@ func (s *Server) media2(action string, req *node, host string) (resp string, ok 
 
 	switch action {
 	case "GetServiceCapabilities":
-		return response2(action, media2Capabilities()), true, nil
+		return response2(action, media2Capabilities(cfg)), true, nil
 	case "GetProfiles":
 		resp, err = s.getProfiles2(cfg, req)
 	case "CreateProfile":
@@ -356,7 +356,7 @@ func (s *Server) media2(action string, req *node, host string) (resp string, ok 
 		case "RtspsUnicast", "RtspsMulticast", "RTSPS":
 			return "", true, senderFault("ter:InvalidArgVal/ter:InvalidStreamSetup", "RTSPS is not supported")
 		}
-		resp = response2(action, "<tr2:Uri>"+xmlEscape(fmt.Sprintf("%s://%s:%d/live/%s", scheme, host, cfg.Server.RTSPPort, m.Token))+"</tr2:Uri>")
+		resp = response2(action, "<tr2:Uri>"+xmlEscape(fmt.Sprintf("%s://%s:%d/live/%s", scheme, host, config.PublicRTSPPort(cfg.Server), m.Token))+"</tr2:Uri>")
 	case "GetSnapshotUri":
 		var uri string
 		uri, err = snapshotURI(cfg, req.str("ProfileToken"), host)
@@ -375,8 +375,12 @@ func (s *Server) media2(action string, req *node, host string) (resp string, ok 
 	return resp, true, err
 }
 
-func media2Capabilities() string {
-	return fmt.Sprintf(`<tr2:Capabilities SnapshotUri="true" Rotation="false" VideoSourceMode="false" OSD="true" Mask="false"><tr2:ProfileCapabilities MaximumNumberOfProfiles="%d" ConfigurationsSupported="VideoSource VideoEncoder AudioSource AudioEncoder Metadata PTZ"/><tr2:StreamingCapabilities RTSPStreaming="true" RTPMulticast="true" RTP_RTSP_TCP="true" NonAggregateControl="false" AutoStartMulticast="false"/></tr2:Capabilities>`, maxProfiles)
+// multicastAdvertised reports whether clients may ask for RTP multicast, which
+// needs the UDP transport (MOCKCAM_RTP_PORT=0 turns it off).
+func multicastAdvertised(cfg config.Config) bool { return config.RTPPort(cfg.Server) > 0 }
+
+func media2Capabilities(cfg config.Config) string {
+	return fmt.Sprintf(`<tr2:Capabilities SnapshotUri="true" Rotation="false" VideoSourceMode="false" OSD="true" Mask="false"><tr2:ProfileCapabilities MaximumNumberOfProfiles="%d" ConfigurationsSupported="VideoSource VideoEncoder AudioSource AudioEncoder Metadata PTZ"/><tr2:StreamingCapabilities RTSPStreaming="true" RTPMulticast="%t" RTP_RTSP_TCP="true" NonAggregateControl="false" AutoStartMulticast="false"/></tr2:Capabilities>`, maxProfiles, multicastAdvertised(cfg))
 }
 
 func snapshotURI(cfg config.Config, token, host string) (string, error) {
@@ -388,7 +392,7 @@ func snapshotURI(cfg config.Config, token, host string) (string, error) {
 	if src == "" {
 		return "", senderFault("ter:Action/ter:IncompleteConfiguration", "The profile has no video encoder configuration")
 	}
-	return fmt.Sprintf("http://%s:%d/api/snapshot/%s", host, cfg.Server.HTTPPort, src), nil
+	return fmt.Sprintf("http://%s:%d/api/snapshot/%s", host, config.PublicHTTPPort(cfg.Server), src), nil
 }
 
 func (s *Server) syncPoint(token string) error {

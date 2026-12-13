@@ -28,7 +28,7 @@ type VideoConfig struct {
 // AudioConfig defines audio stream settings.
 type AudioConfig struct {
 	Enabled     bool   `json:"enabled"`
-	Mode        string `json:"mode"` // "time_signal", "time_signal_ja", "time_signal_en", "silent", "noise", "chime"
+	Mode        string `json:"mode"` // "time_signal", "time_signal_ja", "time_signal_en", "silent", "noise", "chime", "source" (file sources only)
 	Codec       string `json:"codec"`
 	BitrateKbps int    `json:"bitrate_kbps"`
 	SampleRate  int    `json:"sample_rate"`
@@ -125,6 +125,7 @@ func DefaultConfig() *Config {
 					BitrateMode:      "CBR",
 					BitrateLimitKbps: 4000,
 					Quality:          5.0,
+					ShowClock:        true,
 				},
 				Audio: AudioConfig{
 					Enabled:     true,
@@ -147,6 +148,7 @@ func DefaultConfig() *Config {
 					BitrateMode:      "VBR",
 					BitrateLimitKbps: 1000,
 					Quality:          3.0,
+					ShowClock:        true,
 				},
 				Audio: AudioConfig{
 					Enabled:     true,

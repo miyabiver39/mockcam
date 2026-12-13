@@ -259,3 +259,29 @@ func TestUnknownPathAndSetMulticast(t *testing.T) {
 		t.Fatalf("target not removed: %v", err)
 	}
 }
+
+// An encoder that was started before the current publisher must never take the
+// stream back: its late packets would disconnect the successor.
+func TestOlderPublisherCannotReclaimTheStream(t *testing.T) {
+	_, l, _ := startInMemory(t)
+	first, desc := publish(t, l, "Profile_1")
+	video := play(t, l, "Profile_1")[description.MediaTypeVideo]
+	send(t, first, desc.Medias[0], 1, 3000)
+	receive(t, video)
+
+	older, olderDesc := publish(t, l, "Profile_1")
+	newer, newerDesc := publish(t, l, "Profile_1")
+	send(t, newer, newerDesc.Medias[0], 500, 1)
+	before := receive(t, video)
+
+	send(t, older, olderDesc.Medias[0], 900, 1)
+	select {
+	case pkt := <-video:
+		t.Fatalf("packet of a superseded publisher was forwarded: %d", pkt.SequenceNumber)
+	case <-time.After(300 * time.Millisecond):
+	}
+	send(t, newer, newerDesc.Medias[0], 501, 3001)
+	if after := receive(t, video); after.SequenceNumber != before.SequenceNumber+1 {
+		t.Fatalf("stream moved: %d -> %d", before.SequenceNumber, after.SequenceNumber)
+	}
+}

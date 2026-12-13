@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MockCam – Sign in</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body class="signin">
+  <form id="signin">
+    <h1>MockCam</h1>
+    <label class="field"><span data-i18n="user"></span><input type="text" name="user" autocomplete="username" required autofocus></label>
+    <label class="field"><span data-i18n="password"></span><input type="password" name="password" autocomplete="current-password" required></label>
+    <p class="error" id="error" role="alert"></p>
+    <button type="submit" class="primary" data-i18n="sign_in"></button>
+    <p class="hint" data-i18n="signin_hint"></p>
+  </form>
+  <script src="/i18n.js"></script>
+  <script src="/login.js"></script>
+</body>
+</html>

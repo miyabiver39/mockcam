@@ -181,7 +181,7 @@ func (h *MediaHandler) HandleGetStreamUri(body []byte, host string) (string, err
 	if extractTagValue(body, "Protocol") == "HTTP" {
 		scheme = "http" // RTSP tunnelled over HTTP on the RTSP port
 	}
-	return renderMediaURIResponse("GetStreamUri", fmt.Sprintf("%s://%s:%d/live/%s", scheme, host, cfg.Server.RTSPPort, prof.Token)), nil
+	return renderMediaURIResponse("GetStreamUri", fmt.Sprintf("%s://%s:%d/live/%s", scheme, host, config.PublicRTSPPort(cfg.Server), prof.Token)), nil
 }
 
 // HandleGetSnapshotUri generates response for GetSnapshotUri.
@@ -465,9 +465,9 @@ func (h *MediaHandler) HandleGetServiceCapabilities() string {
 		<trt:GetServiceCapabilitiesResponse xmlns:trt="%s">
 			<trt:Capabilities SnapshotUri="true" Rotation="false" VideoSourceMode="false" OSD="false">
 				<trt:ProfileCapabilities MaximumNumberOfProfiles="32"/>
-				<trt:StreamingCapabilities RTPMulticast="true" RTP_TCP="true" RTP_RTSP_TCP="true" NonAggregateControl="false"/>
+				<trt:StreamingCapabilities RTPMulticast="%t" RTP_TCP="true" RTP_RTSP_TCP="true" NonAggregateControl="false"/>
 			</trt:Capabilities>
-		</trt:GetServiceCapabilitiesResponse>`, NamespaceMediaWSDL)
+		</trt:GetServiceCapabilitiesResponse>`, NamespaceMediaWSDL, multicastAdvertised(h.cfgMgr.Get()))
 }
 
 func extractTagValue(xmlData []byte, tagName string) string {

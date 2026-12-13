@@ -20,7 +20,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # Stage 2: Compile Open JTalk on the TARGET platform and download assets
 #   Runs under QEMU for arm64, but no Go/HTTP2 involved — pure C/cmake only.
 # =============================================================================
-FROM alpine:3.22 AS jtalk-builder
+FROM alpine:3.23 AS jtalk-builder
 
 # Install build dependencies
 RUN apk add --no-cache \
@@ -39,6 +39,7 @@ RUN git clone --depth 1 https://github.com/r9y9/hts_engine_API.git \
         ./hts_engine_API/src/lib/HTS_misc.c \
     && cmake \
         -D CMAKE_BUILD_TYPE=Release \
+        -D CMAKE_POLICY_VERSION_MINIMUM=3.5 \
         -S ./hts_engine_API/src \
         -B ./hts_engine_API/src/build \
     && cmake --build ./hts_engine_API/src/build \
@@ -50,6 +51,7 @@ RUN git clone --depth 1 https://github.com/r9y9/hts_engine_API.git \
 RUN git clone --depth 1 https://github.com/r9y9/open_jtalk.git \
     && cmake \
         -D CMAKE_BUILD_TYPE=Release \
+        -D CMAKE_POLICY_VERSION_MINIMUM=3.5 \
         -D BUILD_PROGRAMS=ON \
         -S ./open_jtalk/src \
         -B ./open_jtalk/src/build \
@@ -79,8 +81,9 @@ RUN curl -sL \
 
 # =============================================================================
 # Stage 3: Runtime image
+#   Alpine 3.23 ships FFmpeg 8, the first release that can send AV1 over RTP.
 # =============================================================================
-FROM alpine:3.22
+FROM alpine:3.23
 
 # --upgrade pulls the latest patched packages so image scans stay clean.
 RUN apk add --no-cache --upgrade \
@@ -109,10 +112,16 @@ COPY --from=jtalk-builder /usr/local/voice /usr/local/voice
 RUN mkdir -p /config /media
 VOLUME ["/config", "/media"]
 
-# 8000-8003/udp carry RTP/RTCP for RTSP clients that use UDP or multicast.
+# RTSP over UDP is off by default: through a bridge network's NAT the media can
+# get lost, and players that try UDP first would hang instead of using TCP.
+# Set MOCKCAM_RTP_PORT=8000 with host networking (ONVIF Profile T clients
+# expect RTP over UDP).
+ENV MOCKCAM_RTP_PORT=0
+
+# 8000-8003/udp carry RTP/RTCP for UDP and multicast readers when enabled.
 EXPOSE 8554 8080 3702/udp 8000-8003/udp
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD wget -q -O /dev/null http://127.0.0.1:8080/api/status || exit 1
+    CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
 
 ENTRYPOINT ["/app/mockcam"]

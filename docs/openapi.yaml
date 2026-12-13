@@ -7,9 +7,14 @@ info:
     MockCam emulates an ONVIF Profile S network camera for VMS / NVR development and load testing.
     This document describes the **management API** served on the HTTP port (default `8080`).
 
-    * The management API does not require authentication. RTSP and the ONVIF SOAP services honour
-      `server.auth_type` (Digest / Basic / none); the SOAP services additionally accept a
-      WS-Security UsernameToken (PasswordDigest / PasswordText) in the SOAP header.
+    * Everything requires the camera's credentials unless `server.auth_type` is `none`. API and MCP
+      clients send HTTP Basic or Digest; browsers call `POST /api/login` and use the session cookie.
+      Only `/healthz`, the sign-in page and its assets are public. RTSP uses the same credentials, and
+      the ONVIF SOAP services additionally accept a WS-Security UsernameToken.
+    * The management API is for administrators. ONVIF Operator and User accounts may only
+      `GET /api/snapshot/{token}` (the URL `GetSnapshotUri` returns) and get `403` elsewhere.
+    * Writes (and `/ws`) carrying an `Origin` header of another site are rejected with `403`.
+    * After 8 failed sign-ins from one address, it receives `429` for one minute.
     * Request bodies are JSON, at most 1 MiB, and **unknown fields are rejected with `400`** so that
       typos in setting names are surfaced.
     * Errors use the `Error` schema: `{"error": "<message>"}`.
@@ -28,6 +33,10 @@ externalDocs:
 servers:
   - url: http://localhost:8080
     description: Local instance (default http_port)
+security:
+  - basicAuth: []
+  - digestAuth: []
+  - sessionCookie: []
 tags:
   - name: System
     description: Status, configuration, logs and diagnostics.
@@ -43,6 +52,91 @@ tags:
     description: Licenses and API documentation.
 
 paths:
+  /healthz:
+    get:
+      tags: [System]
+      operationId: healthz
+      summary: Liveness probe
+      security: []
+      responses:
+        "200":
+          description: The server is running
+          content:
+            text/plain:
+              schema: { type: string }
+
+  /api/login:
+    post:
+      tags: [System]
+      operationId: login
+      summary: Sign in and receive a session cookie
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user: { type: string }
+                password: { type: string, format: password }
+              required: [user, password]
+      responses:
+        "200":
+          description: "Signed in; sets the `mockcam_session` cookie (12 hours)"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { description: Wrong user name or password }
+        "429": { description: Too many failed attempts from this address }
+
+  /api/logout:
+    post:
+      tags: [System]
+      operationId: logout
+      summary: End the session
+      security: []
+      responses:
+        "200":
+          description: Signed out
+
+  /api/urls:
+    get:
+      tags: [Media]
+      operationId: getStreamURLs
+      summary: Playback URLs of every profile
+      description: Built for the host name of the request. The RTSP URL includes the credentials.
+      responses:
+        "200":
+          description: One entry per profile
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    token: { type: string }
+                    name: { type: string }
+                    rtsp: { type: string }
+                    snapshot: { type: string, format: uri }
+                    mjpeg: { type: string, format: uri }
+                    onvif_device_service: { type: string, format: uri }
+
+  /api/media:
+    get:
+      tags: [Media]
+      operationId: listMedia
+      summary: Video files usable as a source
+      responses:
+        "200":
+          description: The media directory and the files in it
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  directory: { type: string, example: /media }
+                  files: { type: array, items: { type: string } }
+
   /api/status:
     get:
       tags: [System]
@@ -81,7 +175,8 @@ paths:
     get:
       tags: [System]
       operationId: getConfig
-      summary: Full configuration (settings.json)
+      summary: Configuration (settings.json)
+      description: "`server.auth_pass` is always returned empty."
       responses:
         "200":
           description: Configuration
@@ -94,7 +189,8 @@ paths:
       operationId: updateServerConfig
       summary: Update the server section
       description: |
-        Only the `server` section is applied; `profiles` and `ptz` in the body are ignored.
+        Only the `server` section is applied; `profiles` and `ptz` in the body are ignored. An empty
+        `auth_pass` keeps the current password. Changing credentials ends every other session.
         Ports, authentication and log level are validated (`400` on error). Including `log_level`
         changes the runtime log level immediately.
       requestBody:
@@ -124,7 +220,7 @@ paths:
       tags: [System]
       operationId: factoryReset
       summary: Factory reset
-      description: Restores the default configuration and restarts every worker.
+      description: Restores the default profiles and PTZ state and restarts every worker. Credentials are kept.
       responses:
         "200":
           description: Reset completed
@@ -386,6 +482,11 @@ paths:
       tags: [Media]
       operationId: getTimeSignalPCM
       summary: Speaking-clock PCM feed (internal)
+      security:
+        - basicAuth: []
+        - digestAuth: []
+        - sessionCookie: []
+        - {}
       description: |
         Endless raw PCM (`audio/l16; rate=48000; channels=1`) used by workers whose audio mode is
         `time_signal_ja` / `time_signal_en`. Every 10-second block announces the upcoming mark and plays
@@ -600,6 +701,11 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
 
+  securitySchemes:
+    basicAuth: { type: http, scheme: basic }
+    digestAuth: { type: http, scheme: digest }
+    sessionCookie: { type: apiKey, in: cookie, name: mockcam_session }
+
   schemas:
     Error:
       type: object
@@ -626,6 +732,8 @@ components:
         running: { type: boolean }
         restarts: { type: integer, description: "Automatic restarts after FFmpeg exits" }
         pid: { type: integer }
+        failing: { type: boolean, description: "FFmpeg keeps exiting shortly after starting" }
+        last_error: { type: string, description: Last lines FFmpeg printed before exiting }
 
     PreviewInfo:
       type: object
@@ -652,6 +760,7 @@ components:
         rtsp_port: { type: integer }
         http_port: { type: integer }
         onvif_port: { type: integer }
+        default_password: { type: boolean, description: The factory password admin1234 is still set }
         workers:
           type: array
           items: { $ref: "#/components/schemas/WorkerStatus" }
@@ -685,7 +794,7 @@ components:
         onvif_port: { type: integer, minimum: 1, maximum: 65535, default: 3702, description: WS-Discovery multicast port }
         auth_type: { type: string, enum: [digest, basic, none], default: digest, description: Applies to RTSP and ONVIF SOAP }
         auth_user: { type: string, default: admin }
-        auth_pass: { type: string, default: admin1234 }
+        auth_pass: { type: string, format: password, description: "Write only; returned empty. A new installation gets a random password unless MOCKCAM_PASSWORD is set" }
         log_level: { $ref: "#/components/schemas/LogLevel" }
         device_info: { $ref: "#/components/schemas/DeviceInfo" }
 
@@ -706,8 +815,8 @@ components:
         bitrate_limit_kbps: { type: integer, minimum: 0, maximum: 200000, default: 4000 }
         quality: { type: number, description: Reserved (not used by the encoder yet) }
         pattern: { type: string, enum: [testsrc2, smptebars, allrgb, mptestsrc], description: Test pattern for `generate` mode }
-        osd_text: { type: string, description: Custom overlay text (top-left) }
-        show_clock: { type: boolean, description: Draw the ISO 8601 clock with milliseconds (always drawn when osd_text is empty) }
+        osd_text: { type: string, maxLength: 200, description: Single-line overlay text (top-left) }
+        show_clock: { type: boolean, description: Draw the ISO 8601 clock with milliseconds }
         enable_noise: { type: boolean, description: Add sensor grain }
         enable_motion_box: { type: boolean, description: Draw a moving red box for motion-detection tests }
 
@@ -717,11 +826,11 @@ components:
         enabled: { type: boolean, default: true }
         mode:
           type: string
-          enum: [time_signal, time_signal_ja, time_signal_en, silent, noise, chime]
+          enum: [time_signal, time_signal_ja, time_signal_en, silent, noise, chime, source]
           default: time_signal
           description: |
             `time_signal` 880 Hz beep · `time_signal_ja`/`time_signal_en` spoken 117 clock with tones ·
-            `silent` · `noise` white noise · `chime`
+            `silent` · `noise` white noise · `chime` · `source` the video file's own audio
         codec: { type: string, enum: [AAC, G711A, PCMA, ALAW, G711U, PCMU, MULAW, G726, ADPCM_G726], default: AAC }
         bitrate_kbps: { type: integer, minimum: 0, maximum: 1024, default: 128 }
         sample_rate: { type: integer, minimum: 0, maximum: 192000, default: 44100 }
@@ -735,7 +844,7 @@ components:
           description: Identifier used in the RTSP path `/live/<token>` and as the ONVIF profile token
         name: { type: string }
         source_mode: { type: string, enum: [generate, file], default: generate }
-        source_path: { type: string, description: Video file to loop when source_mode is `file` (falls back to generate when missing) }
+        source_path: { type: string, description: Video file to loop when source_mode is `file`; it must be inside the media directory (falls back to generate when missing) }
         video: { $ref: "#/components/schemas/VideoConfig" }
         audio: { $ref: "#/components/schemas/AudioConfig" }
       required: [token]

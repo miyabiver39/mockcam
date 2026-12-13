@@ -56,8 +56,8 @@ type serviceInfo struct{ namespace, path, capabilities string }
 func (s *Server) services(cfg config.Config) []serviceInfo {
 	list := []serviceInfo{
 		{NamespaceDeviceWSDL, "device_service", deviceCapabilities()},
-		{NamespaceMediaWSDL, "media_service", `<trt:Capabilities xmlns:trt="` + NamespaceMediaWSDL + `" SnapshotUri="true" Rotation="false" VideoSourceMode="false" OSD="false"><trt:ProfileCapabilities MaximumNumberOfProfiles="32"/><trt:StreamingCapabilities RTPMulticast="true" RTP_TCP="true" RTP_RTSP_TCP="true" NonAggregateControl="false"/></trt:Capabilities>`},
-		{NamespaceMedia2WSDL, "media2_service", strings.Replace(media2Capabilities(), "<tr2:Capabilities ", `<tr2:Capabilities xmlns:tr2="`+NamespaceMedia2WSDL+`" `, 1)},
+		{NamespaceMediaWSDL, "media_service", `<trt:Capabilities xmlns:trt="` + NamespaceMediaWSDL + `" SnapshotUri="true" Rotation="false" VideoSourceMode="false" OSD="false"><trt:ProfileCapabilities MaximumNumberOfProfiles="32"/><trt:StreamingCapabilities RTPMulticast="` + strconv.FormatBool(multicastAdvertised(cfg)) + `" RTP_TCP="true" RTP_RTSP_TCP="true" NonAggregateControl="false"/></trt:Capabilities>`},
+		{NamespaceMedia2WSDL, "media2_service", strings.Replace(media2Capabilities(cfg), "<tr2:Capabilities ", `<tr2:Capabilities xmlns:tr2="`+NamespaceMedia2WSDL+`" `, 1)},
 		{namespaceEventsWSDL, "event_service", eventCapabilities("tev:Capabilities xmlns:tev=\"" + namespaceEventsWSDL + "\"")},
 		{namespaceImagingWSDL, "imaging_service", `<timg:Capabilities xmlns:timg="` + namespaceImagingWSDL + `" ImageStabilization="false" Presets="false" AdaptablePreset="false"/>`},
 		{namespaceDeviceIOWSDL, "deviceio_service", `<tmd:Capabilities xmlns:tmd="` + namespaceDeviceIOWSDL + `" VideoSources="1" VideoOutputs="0" AudioSources="1" AudioOutputs="0" RelayOutputs="0" DigitalInputs="0" SerialPorts="0"/>`},
@@ -76,7 +76,7 @@ func (s *Server) getServices(cfg config.Config, host string, includeCapability b
 	var b strings.Builder
 	for _, svc := range s.services(cfg) {
 		fmt.Fprintf(&b, `<tds:Service><tds:Namespace>%s</tds:Namespace><tds:XAddr>http://%s:%d/onvif/%s</tds:XAddr>`,
-			svc.namespace, host, cfg.Server.HTTPPort, svc.path)
+			svc.namespace, host, config.PublicHTTPPort(cfg.Server), svc.path)
 		if includeCapability {
 			b.WriteString("<tds:Capabilities>" + svc.capabilities + "</tds:Capabilities>")
 		}
@@ -93,7 +93,7 @@ func (s *Server) getServices(cfg config.Config, host string, includeCapability b
 // getCapabilities answers the legacy GetCapabilities used by Profile S.
 func (s *Server) getCapabilities(cfg config.Config, host string) string {
 	addr := func(path string) string {
-		return fmt.Sprintf("<tt:XAddr>http://%s:%d/onvif/%s</tt:XAddr>", host, cfg.Server.HTTPPort, path)
+		return fmt.Sprintf("<tt:XAddr>http://%s:%d/onvif/%s</tt:XAddr>", host, config.PublicHTTPPort(cfg.Server), path)
 	}
 	ptz := ""
 	if cfg.PTZ.Enabled {
@@ -107,7 +107,7 @@ func (s *Server) getCapabilities(cfg config.Config, host string) string {
 		`</tt:Device>`+
 		`<tt:Events>`+addr("event_service")+`<tt:WSSubscriptionPolicySupport>true</tt:WSSubscriptionPolicySupport><tt:WSPullPointSupport>true</tt:WSPullPointSupport><tt:WSPausableSubscriptionManagerInterfaceSupport>false</tt:WSPausableSubscriptionManagerInterfaceSupport></tt:Events>`+
 		`<tt:Imaging>`+addr("imaging_service")+`</tt:Imaging>`+
-		`<tt:Media>`+addr("media_service")+`<tt:StreamingCapabilities><tt:RTPMulticast>true</tt:RTPMulticast><tt:RTP_TCP>true</tt:RTP_TCP><tt:RTP_RTSP_TCP>true</tt:RTP_RTSP_TCP></tt:StreamingCapabilities></tt:Media>`+
+		`<tt:Media>`+addr("media_service")+`<tt:StreamingCapabilities><tt:RTPMulticast>`+strconv.FormatBool(multicastAdvertised(cfg))+`</tt:RTPMulticast><tt:RTP_TCP>true</tt:RTP_TCP><tt:RTP_RTSP_TCP>true</tt:RTP_RTSP_TCP></tt:StreamingCapabilities></tt:Media>`+
 		ptz+
 		`<tt:Extension><tt:DeviceIO>`+addr("deviceio_service")+`<tt:VideoSources>1</tt:VideoSources><tt:VideoOutputs>0</tt:VideoOutputs><tt:AudioSources>1</tt:AudioSources><tt:AudioOutputs>0</tt:AudioOutputs><tt:RelayOutputs>0</tt:RelayOutputs></tt:DeviceIO></tt:Extension>`+
 		`</tds:Capabilities>`)
@@ -413,9 +413,9 @@ func (s *Server) device(action string, req *node, host string) (resp string, ok 
 			enabled bool
 			port    int
 		}{
-			{"HTTP", enabled(net1.HTTPEnabled), cfg.Server.HTTPPort},
+			{"HTTP", enabled(net1.HTTPEnabled), config.PublicHTTPPort(cfg.Server)},
 			{"HTTPS", false, 443},
-			{"RTSP", enabled(net1.RTSPEnabled), cfg.Server.RTSPPort},
+			{"RTSP", enabled(net1.RTSPEnabled), config.PublicRTSPPort(cfg.Server)},
 		} {
 			fmt.Fprintf(&b, `<tds:NetworkProtocols><tt:Name>%s</tt:Name><tt:Enabled>%t</tt:Enabled><tt:Port>%d</tt:Port></tds:NetworkProtocols>`, p.name, p.enabled, p.port)
 		}
@@ -426,7 +426,7 @@ func (s *Server) device(action string, req *node, host string) (resp string, ok 
 		for _, p := range req.all("NetworkProtocols") {
 			name, on := p.str("Name"), p.boolean("Enabled")
 			port, hasPort := p.num("Port")
-			want := map[string]int{"HTTP": cfg.Server.HTTPPort, "RTSP": cfg.Server.RTSPPort, "HTTPS": 443}[name]
+			want := map[string]int{"HTTP": config.PublicHTTPPort(cfg.Server), "RTSP": config.PublicRTSPPort(cfg.Server), "HTTPS": 443}[name]
 			switch {
 			case want == 0:
 				return "", true, senderFault("ter:InvalidArgVal/ter:ServiceNotSupported", "Unknown protocol: "+name)

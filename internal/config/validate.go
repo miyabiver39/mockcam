@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // tokenPattern restricts profile tokens to characters that are safe in RTSP
@@ -17,7 +18,7 @@ var (
 	validSourceModes = []string{"generate", "file", ""}
 	validVideoCodecs = []string{"H264", "H265", "HEVC", "MJPEG", "JPEG", "VP9", "AV1", ""}
 	validAudioCodecs = []string{"AAC", "G711A", "PCMA", "ALAW", "G711U", "PCMU", "MULAW", "G726", "ADPCM_G726", ""}
-	validAudioModes  = []string{"time_signal", "time_signal_ja", "time_signal_en", "silent", "noise", "chime", ""}
+	validAudioModes  = []string{"time_signal", "time_signal_ja", "time_signal_en", "silent", "noise", "chime", "source", ""}
 	validPatterns    = []string{"testsrc2", "smptebars", "allrgb", "mptestsrc", ""}
 	validBitrateMode = []string{"CBR", "VBR", ""}
 )
@@ -50,6 +51,14 @@ func ValidateProfile(p ProfileConfig) error {
 	}
 	if strings.EqualFold(p.SourceMode, "file") && strings.TrimSpace(p.SourcePath) == "" {
 		errs = append(errs, errors.New("source_path is required when source_mode is \"file\""))
+	}
+	if strings.EqualFold(p.SourceMode, "file") && strings.TrimSpace(p.SourcePath) != "" {
+		if _, err := ResolveMediaPath(p.SourcePath); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if strings.ContainsFunc(p.Video.OsdText, unicode.IsControl) || len(p.Video.OsdText) > 200 {
+		errs = append(errs, errors.New("osd_text must be a single line of at most 200 bytes"))
 	}
 
 	v := p.Video

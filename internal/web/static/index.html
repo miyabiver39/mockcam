@@ -1,1602 +1,234 @@
-<!DOCTYPE html>
-<html lang="en" class="dark">
+<!doctype html>
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MockCam - Virtual Network Camera Control & Diagnostic Suite</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MockCam</title>
   <link rel="icon" type="image/png" href="/favicon.png">
-  <link rel="shortcut icon" href="/favicon.ico">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            brand: {
-              50: '#ecfeff',
-              500: '#06b6d4',
-              600: '#0891b2',
-              900: '#164e63',
-            }
-          }
-        }
-      }
-    }
-  </script>
+  <link rel="stylesheet" href="/app.css">
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased" x-data="mockCamApp()">
-
-  <!-- Header -->
-  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
-      <div class="flex items-center space-x-3">
-        <img src="/favicon.png" alt="MockCam Icon" class="w-8 h-8 rounded-lg border border-cyan-500/40 shadow-sm object-cover">
-        <div>
-          <h1 class="text-lg font-bold text-white tracking-wide flex items-center space-x-2">
-            <span>MockCam</span>
-            <span class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20" x-text="status.version ? (status.version.startsWith('v') ? status.version : 'v' + status.version) : 'v1.6.0'"></span>
-          </h1>
-          <p class="text-xs text-slate-400" x-text="status.model || 'MC-Pro-S'"></p>
-        </div>
-      </div>
-
-      <!-- Action buttons in header -->
-      <div class="flex items-center space-x-2 sm:space-x-3">
-        <div class="hidden sm:flex items-center space-x-2 text-xs">
-          <span class="w-2.5 h-2.5 rounded-full" :class="wsConnected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'"></span>
-          <span class="text-slate-300" x-text="wsConnected ? 'WebSocket Live' : 'Disconnected'"></span>
-        </div>
-
-        <button @click="showLaunchModal = true" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-cyan-950 text-cyan-400 border border-cyan-800 hover:bg-cyan-900 transition flex items-center space-x-1">
-          <span>🚀 Play URLs</span>
-        </button>
-
-        <button @click="downloadDiagnostics()" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 transition flex items-center space-x-1" title="Download JSON Diagnostic Bundle">
-          <span x-text="t('btn_diagnostics')"></span>
-        </button>
-
-        <button @click="openLicenses()" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 transition flex items-center space-x-1" :title="t('btn_about_title')">
-          <span x-text="t('btn_about')"></span>
-        </button>
-
-        <!-- Language Selector -->
-        <div class="relative flex items-center">
-          <select x-model="currentLang" @change="setLang($event.target.value)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium rounded-lg px-2 py-1.5 focus:outline-none focus:border-cyan-500 cursor-pointer">
-            <option value="ja">🇯🇵 日本語</option>
-            <option value="en">🇺🇸 English</option>
-            <option value="zh">🇨🇳 中文</option>
-            <option value="ko">🇰🇷 한국어</option>
-            <option value="es">🇪🇸 Español</option>
-            <option value="fr">🇫🇷 Français</option>
-            <option value="de">🇩🇪 Deutsch</option>
-          </select>
-        </div>
-
-        <button @click="refreshAll()" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" x-text="t('btn_refresh')">
-        </button>
-      </div>
+<body>
+  <header class="topbar">
+    <div class="brand"><strong>MockCam</strong><span id="version"></span></div>
+    <dl class="readouts">
+      <div><dt data-i18n="clients"></dt><dd id="r-clients">–</dd></div>
+      <div><dt data-i18n="throughput"></dt><dd id="r-rate">–</dd></div>
+      <div><dt data-i18n="uptime"></dt><dd id="r-uptime">–</dd></div>
+    </dl>
+    <div class="tools">
+      <span class="lamp" id="link-lamp" title=""></span>
+      <select id="lang" aria-label="Language"></select>
+      <button type="button" id="logout" data-i18n="sign_out"></button>
     </div>
   </header>
 
-  <!-- Notification Toast -->
-  <div x-show="toast.show" x-transition class="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-lg shadow-xl text-sm font-medium border"
-       :class="toast.type === 'error' ? 'bg-rose-950/90 text-rose-200 border-rose-800' : 'bg-cyan-950/90 text-cyan-200 border-cyan-800'">
-    <span x-text="toast.message"></span>
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="monitor" aria-selected="true" data-i18n="tab_monitor"></button>
+    <button type="button" role="tab" data-tab="log" aria-selected="false"><span data-i18n="tab_log"></span></button>
+    <button type="button" role="tab" data-tab="clients" aria-selected="false"><span data-i18n="tab_clients"></span><span class="count" id="client-count">0</span></button>
+    <button type="button" role="tab" data-tab="system" aria-selected="false" data-i18n="tab_system"></button>
+  </nav>
+
+  <div class="notice" id="default-password" hidden>
+    <span data-i18n="default_password"></span>
+    <button type="button" class="small" id="goto-access" data-i18n="change_password"></button>
   </div>
 
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+  <main>
+    <section id="view-monitor" class="console">
+      <aside>
+        <div class="section-head"><span data-i18n="channels"></span><button type="button" class="small" id="add-profile" data-i18n="add"></button></div>
+        <ul class="channels" id="channels"></ul>
+      </aside>
 
-    <!-- Status Cards with Bitrate & Packet Metrics -->
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-      <div class="p-3.5 rounded-xl bg-slate-900 border border-slate-800 shadow-sm">
-        <div class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Active Profiles</div>
-        <div class="mt-1.5 text-xl sm:text-2xl font-bold text-white flex items-baseline justify-between">
-          <span x-text="status.profiles_count || 0"></span>
-          <span class="text-[10px] text-slate-500 font-mono">ONVIF S</span>
+      <div class="stage">
+        <div class="screen-bar">
+          <span class="title" id="screen-title"></span>
+          <span class="segmented">
+            <button type="button" id="mode-live" aria-pressed="true" data-i18n="live"></button>
+            <button type="button" id="mode-still" aria-pressed="false" data-i18n="still"></button>
+          </span>
         </div>
-      </div>
+        <div class="screen"><img id="screen" alt=""></div>
+        <div class="fault" id="fault" hidden><strong data-i18n="encoder_failing"></strong><pre id="fault-log"></pre></div>
+        <dl class="urls" id="urls"></dl>
 
-      <div class="p-3.5 rounded-xl bg-slate-900 border border-slate-800 shadow-sm">
-        <div class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">RTSP Clients</div>
-        <div class="mt-1.5 text-xl sm:text-2xl font-bold text-cyan-400 flex items-baseline justify-between">
-          <span x-text="status.rtsp_clients || 0"></span>
-          <span class="text-[10px] text-slate-500 font-mono">1:N Zero-Copy</span>
-        </div>
-      </div>
-
-      <div class="p-3.5 rounded-xl bg-slate-900 border border-slate-800 shadow-sm">
-        <div class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Out Throughput</div>
-        <div class="mt-1.5 text-xl sm:text-2xl font-bold text-amber-400 flex items-baseline justify-between">
-          <span x-text="`${Math.round(status.bitrate_kbps || 0)} kbps`"></span>
-          <span class="text-[10px] text-slate-500 font-mono" x-text="`${((status.bytes_sent || 0)/1048576).toFixed(1)} MB`"></span>
-        </div>
-      </div>
-
-      <div class="p-3.5 rounded-xl bg-slate-900 border border-slate-800 shadow-sm">
-        <div class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Packets Dispatched</div>
-        <div class="mt-1.5 text-xl sm:text-2xl font-bold text-purple-400">
-          <span x-text="(status.packets_sent || 0).toLocaleString()"></span>
-        </div>
-      </div>
-
-      <div class="p-3.5 rounded-xl bg-slate-900 border border-slate-800 shadow-sm col-span-2 lg:col-span-1">
-        <div class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Server Uptime</div>
-        <div class="mt-1.5 text-xl sm:text-2xl font-bold text-emerald-400">
-          <span x-text="formatUptime(status.uptime_seconds)"></span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Navigation Tabs -->
-    <div class="flex border-b border-slate-800 space-x-4 text-sm font-medium">
-      <button @click="currentTab = 'profiles'" class="pb-2.5 border-b-2 transition"
-              :class="currentTab === 'profiles' ? 'border-cyan-400 text-cyan-400' : 'border-transparent text-slate-400 hover:text-slate-200'">
-        📹 <span x-text="t('tab_profiles')"></span>
-      </button>
-      <button @click="currentTab = 'logs'" class="pb-2.5 border-b-2 transition flex items-center space-x-1.5"
-              :class="currentTab === 'logs' ? 'border-cyan-400 text-cyan-400' : 'border-transparent text-slate-400 hover:text-slate-200'">
-        <span>📜 <span x-text="t('tab_logs')"></span></span>
-        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-cyan-950 text-cyan-400 border border-cyan-800" x-text="logs.length"></span>
-      </button>
-      <button @click="currentTab = 'clients'" class="pb-2.5 border-b-2 transition flex items-center space-x-1.5"
-              :class="currentTab === 'clients' ? 'border-cyan-400 text-cyan-400' : 'border-transparent text-slate-400 hover:text-slate-200'">
-        <span>👥 <span x-text="t('tab_clients')"></span></span>
-        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-800 text-slate-300" x-text="clients.length"></span>
-      </button>
-      <button @click="currentTab = 'system'" class="pb-2.5 border-b-2 transition"
-              :class="currentTab === 'system' ? 'border-cyan-400 text-cyan-400' : 'border-transparent text-slate-400 hover:text-slate-200'">
-        ⚙️ <span x-text="t('tab_system')"></span>
-      </button>
-    </div>
-
-    <!-- TAB 1: PROFILES & PTZ PREVIEW -->
-    <div x-show="currentTab === 'profiles'" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-
-      <!-- Left Column: Profiles CRUD (7 cols) -->
-      <div class="lg:col-span-7 space-y-4">
-        <!-- Server & Auth Settings Card -->
-        <template x-if="config && config.server">
-          <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 shadow-sm space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center space-x-2">
-                <span class="text-sm font-semibold text-white">Security & Authentication</span>
-                <span class="text-xs px-2 py-0.5 rounded font-mono font-semibold"
-                      :class="config.server?.auth_type === 'none' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-amber-950 text-amber-400 border border-amber-800'"
-                      x-text="config.server?.auth_type === 'none' ? '認証なし (No Auth)' : (config.server?.auth_type || 'digest').toUpperCase()"></span>
-              </div>
-              <button @click="saveServerAuth()" class="px-3 py-1 text-xs font-semibold rounded bg-cyan-700 hover:bg-cyan-600 text-white transition">
-                Save Auth Mode
-              </button>
+        <div class="ptz" id="ptz">
+          <div class="pad" id="pad" tabindex="0" role="application" aria-label="Pan / tilt"><i id="reticle"></i></div>
+          <div class="ptz-side">
+            <div class="values" id="ptz-values"></div>
+            <label class="field"><span data-i18n="zoom"></span><input type="range" id="zoom" min="0" max="1" step="0.01" value="0"></label>
+            <div class="row">
+              <button type="button" class="small" id="ptz-home" data-i18n="home"></button>
+              <button type="button" class="small" id="preset-save" data-i18n="save_preset"></button>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div>
-                <label class="block text-slate-400 mb-1">Auth Mode</label>
-                <select x-model="config.server.auth_type" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1 text-white font-medium"
-                        :class="config.server?.auth_type === 'none' ? 'text-emerald-400' : 'text-amber-400'">
-                  <option value="none">認証なし (No Auth - Free access)</option>
-                  <option value="digest">Digest (RFC 7616/2617)</option>
-                  <option value="basic">Basic (RFC 7617)</option>
-                </select>
-              </div>
-              <div x-show="config.server?.auth_type !== 'none'">
-                <label class="block text-slate-400 mb-1">User</label>
-                <input type="text" x-model="config.server.auth_user" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1 text-white font-mono">
-              </div>
-              <div x-show="config.server?.auth_type !== 'none'">
-                <label class="block text-slate-400 mb-1">Password</label>
-                <input type="text" x-model="config.server.auth_pass" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1 text-white font-mono">
-              </div>
-            </div>
-          </div>
-        </template>
-
-        <div class="flex items-center justify-between">
-          <h2 class="text-base font-semibold text-white flex items-center space-x-2">
-            <span>Video & Audio Profiles</span>
-            <span class="text-xs font-normal text-slate-400">(Hot-Reload with SIGTERM/Kill)</span>
-          </h2>
-          <button @click="addNewProfile()" class="px-3 py-1 text-xs font-semibold rounded bg-emerald-800 hover:bg-emerald-700 text-white transition flex items-center space-x-1">
-            <span>+ Add Profile</span>
-          </button>
-        </div>
-
-        <div class="space-y-4">
-          <template x-for="(profile, idx) in config.profiles" :key="profile.token">
-            <div class="p-5 rounded-xl bg-slate-900 border border-slate-800 shadow-sm space-y-4">
-              <!-- Header -->
-              <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div class="flex items-center space-x-3">
-                  <span class="px-2 py-1 text-xs font-mono font-semibold rounded bg-cyan-950 text-cyan-400 border border-cyan-800" x-text="profile.token"></span>
-                  <input type="text" x-model="profile.name" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-1 text-sm font-medium text-white focus:outline-none focus:border-cyan-500">
-                </div>
-                <div class="flex items-center space-x-2">
-                  <button @click="copyStreamUrl(profile.token)" class="text-xs text-cyan-400 hover:underline font-mono">
-                    Copy URL
-                  </button>
-                  <button x-show="config.profiles.length > 1" @click="deleteProfile(profile.token)" class="text-xs text-rose-400 hover:text-rose-300 ml-2" title="Delete Profile">
-                    ✕ Delete
-                  </button>
-                </div>
-              </div>
-
-              <!-- Form Fields Grid (2 columns on mobile/sm, 2 columns on lg) -->
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <!-- Resolution with Presets & Custom Input -->
-                <div class="space-y-1">
-                  <div class="flex items-center justify-between">
-                    <label class="block text-slate-400 font-medium" x-text="t('label_resolution')"></label>
-                    <select :value="getResolutionPreset(profile)"
-                            @change="applyResolutionPreset(profile, $event.target.value)"
-                            class="bg-slate-950 border border-slate-700 text-[11px] rounded px-1.5 py-0.5 text-cyan-400 font-mono">
-                      <option value="" x-text="t('opt_custom_res')">-- Preset --</option>
-                      <option value="320x240">QVGA (320x240, 4:3)</option>
-                      <option value="480x320">HVGA (480x320, 3:2)</option>
-                      <option value="640x480">VGA (640x480, 4:3)</option>
-                      <option value="800x600">SVGA (800x600, 4:3)</option>
-                      <option value="1280x720">HD 720p (1280x720, 16:9)</option>
-                      <option value="1920x1080">FHD 1080p (1920x1080, 16:9)</option>
-                      <option value="2560x1440">2K QHD (2560x1440, 16:9)</option>
-                      <option value="3840x2160">4K UHD (3840x2160, 16:9)</option>
-                      <option value="7680x4320">8K UHD (7680x4320, 16:9)</option>
-                      <option value="15360x8640">16K (15360x8640, 16:9)</option>
-                    </select>
-                  </div>
-                  <div class="flex items-center space-x-1">
-                    <input type="number" x-model.number="profile.video.resolution.width" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-center font-mono">
-                    <span class="text-slate-500">x</span>
-                    <input type="number" x-model.number="profile.video.resolution.height" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-center font-mono">
-                  </div>
-                </div>
-
-                <div>
-                  <label class="block text-slate-400 mb-1" x-text="t('label_fps_gop')"></label>
-                  <div class="flex items-center space-x-1">
-                    <input type="number" x-model.number="profile.video.framerate" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-center font-mono" title="FPS">
-                    <span class="text-slate-500">/</span>
-                    <input type="number" x-model.number="profile.video.gop_size" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-center font-mono" title="GOP">
-                  </div>
-                </div>
-
-                <div>
-                  <label class="block text-slate-400 mb-1" x-text="t('label_video_codec')"></label>
-                  <select x-model="profile.video.codec" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white">
-                    <option value="H264">H.264 (AVC)</option>
-                    <option value="H265">H.265 (HEVC)</option>
-                    <option value="MJPEG">MJPEG (JPEG over RTP)</option>
-                    <option value="VP9">VP9 (Google Realtime)</option>
-                    <option value="AV1">AV1 (SVT-AV1)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label class="block text-slate-400 mb-1" x-text="t('label_bitrate_mode')"></label>
-                  <select x-model="profile.video.bitrate_mode" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white font-medium"
-                          :class="profile.video.bitrate_mode === 'CBR' ? 'text-amber-400' : 'text-cyan-400'">
-                    <option value="CBR">CBR (Constant)</option>
-                    <option value="VBR">VBR (Variable)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label class="block text-slate-400 mb-1" x-text="t('label_video_bitrate')"></label>
-                  <input type="number" x-model.number="profile.video.bitrate_limit_kbps" step="250" min="200" max="40000" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-center font-mono">
-                </div>
-
-                <div>
-                  <label class="block text-slate-400 mb-1" x-text="t('label_pattern')"></label>
-                  <select x-model="profile.video.pattern" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white">
-                    <option value="testsrc2">Color Bar + Move (testsrc2)</option>
-                    <option value="smptebars">SMPTE Color Bars</option>
-                    <option value="allrgb">RGB Spectrum (allrgb)</option>
-                    <option value="mptestsrc">Motion Picture (mptestsrc)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label class="block text-slate-400 mb-1" x-text="t('label_audio_mode')"></label>
-                  <select x-model="profile.audio.mode" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white">
-                    <option value="time_signal_ja" x-text="t('opt_audio_timesignal_ja')">時報117 (日本語音声)</option>
-                    <option value="time_signal_en" x-text="t('opt_audio_timesignal_en')">Time Signal 117 (English Voice)</option>
-                    <option value="time_signal" x-text="t('opt_audio_timesignal_beep')">時報 (Beep Signal 880Hz)</option>
-                    <option value="noise">White Noise</option>
-                    <option value="chime">Chime Bell Tone</option>
-                    <option value="silent">無音 (Silent)</option>
-                    <option value="">OFF (Disabled)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label class="block text-slate-400 mb-1" x-text="t('label_audio_codec')"></label>
-                  <select x-model="profile.audio.codec" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white">
-                    <option value="AAC">AAC (Advanced Audio Coding)</option>
-                    <option value="G711A">G.711 A-law (PCMA)</option>
-                    <option value="G711U">G.711 µ-law (PCMU)</option>
-                    <option value="G726">G.726 (ADPCM 32kbps)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label class="block text-slate-400 mb-1" x-text="t('label_audio_bitrate')"></label>
-                  <input type="number" x-model.number="profile.audio.bitrate_kbps" step="16" min="16" max="320" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-center font-mono">
-                </div>
-
-                <div class="sm:col-span-2">
-                  <label class="block text-slate-400 mb-1" x-text="t('label_osd_text')"></label>
-                  <input type="text" x-model="profile.video.osd_text" placeholder="e.g. [Camera 01 - Gate]" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white">
-                </div>
-              </div>
-
-              <!-- Extra Toggles: Noise & Motion Detection Box -->
-              <div class="flex items-center space-x-6 text-xs text-slate-300 pt-1">
-                <label class="flex items-center space-x-2 cursor-pointer">
-                  <input type="checkbox" x-model="profile.video.enable_noise" class="rounded accent-cyan-500">
-                  <span x-text="t('chk_noise')"></span>
-                </label>
-                <label class="flex items-center space-x-2 cursor-pointer">
-                  <input type="checkbox" x-model="profile.video.enable_motion_box" class="rounded accent-cyan-500">
-                  <span x-text="t('chk_motion_box')"></span>
-                </label>
-              </div>
-
-              <!-- Action button -->
-              <div class="flex items-center justify-end pt-2 border-t border-slate-800">
-                <button @click="saveProfile(profile.token, profile)"
-                        :disabled="isSaving(profile.token)"
-                        class="px-4 py-1.5 text-xs font-semibold rounded-lg text-white transition flex items-center space-x-1.5 shadow-lg"
-                        :class="isSaving(profile.token) ? 'bg-slate-700 opacity-60 cursor-not-allowed' : 'bg-cyan-600 hover:bg-cyan-500 shadow-cyan-950 cursor-pointer'">
-                  <span x-text="isSaving(profile.token) ? t('btn_saving') : t('btn_save_reload')"></span>
-                </button>
-              </div>
-            </div>
-          </template>
-        </div>
-      </div>
-
-      <!-- Right Column: PTZ & Snapshot Preview (5 cols) -->
-      <div class="lg:col-span-5 space-y-4">
-        <h2 class="text-base font-semibold text-white flex items-center justify-between">
-          <span>PTZ Radar & Live Preview</span>
-          <span class="text-xs font-mono" :class="ptz.is_moving ? 'text-amber-400 animate-pulse' : 'text-slate-500'" x-text="ptz.is_moving ? 'MOVING' : 'IDLE'"></span>
-        </h2>
-
-        <!-- PTZ Radar SVG Screen -->
-        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 shadow-sm flex flex-col items-center space-y-4">
-          <div class="relative w-64 h-64 bg-slate-950 rounded-full border border-cyan-500/30 shadow-inner flex items-center justify-center overflow-hidden">
-            <!-- Concentric Radar Rings -->
-            <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 200 200">
-              <circle cx="100" cy="100" r="90" fill="none" stroke="#0891b2" stroke-width="1" stroke-opacity="0.2" />
-              <circle cx="100" cy="100" r="60" fill="none" stroke="#0891b2" stroke-width="1" stroke-opacity="0.3" />
-              <circle cx="100" cy="100" r="30" fill="none" stroke="#0891b2" stroke-width="1" stroke-opacity="0.4" />
-              <!-- Radar cross line -->
-              <line x1="10" y1="100" x2="190" y2="100" stroke="#0891b2" stroke-width="1" stroke-opacity="0.3" stroke-dasharray="2 2" />
-              <line x1="100" y1="10" x2="100" y2="190" stroke="#0891b2" stroke-width="1" stroke-opacity="0.3" stroke-dasharray="2 2" />
-
-              <!-- Sweeping Radar Beam -->
-              <line x1="100" y1="100" x2="190" y2="100" stroke="#22d3ee" stroke-width="1.5" stroke-opacity="0.6">
-                <animateTransform attributeName="transform" type="rotate" from="0 100 100" to="360 100 100" dur="4s" repeatCount="indefinite" />
-              </line>
-            </svg>
-
-            <!-- Dynamic Camera Pointer Position -->
-            <svg class="absolute inset-0 w-full h-full pointer-events-none transition-all duration-150" viewBox="0 0 200 200">
-              <g :transform="`translate(${100 + ptz.pan * 75}, ${100 - ptz.tilt * 75}) scale(${1 + ptz.zoom * 0.8})`">
-                <circle cx="0" cy="0" r="8" fill="#06b6d4" fill-opacity="0.4" stroke="#22d3ee" stroke-width="2" />
-                <circle cx="0" cy="0" r="3" fill="#ffffff" />
-                <!-- Field of View cone -->
-                <polygon points="-12,-16 0,-4 12,-16" fill="#22d3ee" fill-opacity="0.3" />
-              </g>
-            </svg>
-
-            <div class="absolute bottom-2 text-[10px] font-mono text-cyan-400/80">
-              Pan: <span x-text="ptz.pan.toFixed(2)"></span> | Tilt: <span x-text="ptz.tilt.toFixed(2)"></span> | Zoom: <span x-text="ptz.zoom.toFixed(2)"></span>
-            </div>
-          </div>
-
-          <!-- D-Pad Controls -->
-          <div class="flex flex-col items-center space-y-1.5">
-            <button @click="nudgePTZ(0, 0.2)" class="w-10 h-10 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold border border-slate-700">▲</button>
-            <div class="flex items-center space-x-1.5">
-              <button @click="nudgePTZ(-0.2, 0)" class="w-10 h-10 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold border border-slate-700">◀</button>
-              <button @click="resetPTZ()" class="w-10 h-10 rounded bg-cyan-900 hover:bg-cyan-800 text-cyan-200 text-xs font-bold border border-cyan-700" title="Home Position">●</button>
-              <button @click="nudgePTZ(0.2, 0)" class="w-10 h-10 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold border border-slate-700">▶</button>
-            </div>
-            <button @click="nudgePTZ(0, -0.2)" class="w-10 h-10 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold border border-slate-700">▼</button>
-            <div class="text-[10px] text-slate-500 font-mono text-center pt-1">Keyboard: W/A/S/D or Arrows, +/- Zoom, Space Home</div>
-          </div>
-
-          <!-- Zoom Slider -->
-          <div class="w-full px-4 space-y-1">
-            <div class="flex justify-between text-xs text-slate-400">
-              <span>Zoom (1.0x - 2.0x)</span>
-              <span class="font-mono text-cyan-400" x-text="`${(1.0 + ptz.zoom).toFixed(1)}x`"></span>
-            </div>
-            <input type="range" min="0" max="1" step="0.05" x-model.number="ptz.zoom" @input="updatePTZPosition()" class="w-full accent-cyan-500">
-          </div>
-
-          <!-- PTZ Presets Manager -->
-          <div class="w-full pt-3 border-t border-slate-800 space-y-2">
-            <div class="flex items-center justify-between text-xs">
-              <span class="text-slate-400 font-medium">Saved Presets</span>
-              <button @click="saveCurrentPreset()" class="text-cyan-400 hover:underline font-semibold">+ Save Current</button>
-            </div>
-            <div class="flex flex-wrap gap-1.5">
-              <template x-for="preset in ptzPresets" :key="preset.name">
-                <div class="flex items-center rounded bg-slate-800 border border-slate-700 text-xs text-slate-200 pl-2 pr-1 py-0.5 space-x-1">
-                  <span @click="gotoPreset(preset.name)" class="cursor-pointer hover:text-cyan-400" x-text="preset.name"></span>
-                  <button @click="deletePreset(preset.name)" class="text-slate-500 hover:text-rose-400 font-bold ml-1">×</button>
-                </div>
-              </template>
-              <div x-show="ptzPresets.length === 0" class="text-xs text-slate-600 italic">No saved presets</div>
-            </div>
+            <div class="row" id="presets"></div>
+            <p class="hint" data-i18n="ptz_hint"></p>
           </div>
         </div>
+      </div>
 
-        <!-- Live Preview Card (Snapshot or Live MJPEG Video Stream) -->
-        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 shadow-sm space-y-3">
-          <div class="flex items-center justify-between text-xs">
-            <div class="flex items-center space-x-1 bg-slate-950 p-0.5 rounded border border-slate-800">
-              <button @click="previewMode = 'mjpeg'" :class="previewMode === 'mjpeg' ? 'bg-cyan-700 text-white font-bold' : 'text-slate-400 hover:text-white'" class="px-2 py-0.5 rounded transition text-[11px]">
-                🔴 Live Video (MJPEG)
-              </button>
-              <button @click="previewMode = 'snapshot'" :class="previewMode === 'snapshot' ? 'bg-cyan-700 text-white font-bold' : 'text-slate-400 hover:text-white'" class="px-2 py-0.5 rounded transition text-[11px]">
-                📸 Snapshot
-              </button>
-            </div>
-            <div class="flex items-center space-x-2" x-show="previewMode === 'snapshot'">
-              <select x-model.number="snapshotInterval" @change="updateSnapshotTimer()" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-slate-300">
-                <option :value="1000">1s interval</option>
-                <option :value="3000">3s interval</option>
-                <option :value="5000">5s interval</option>
-                <option :value="0">Paused</option>
+      <form class="inspector" id="editor" autocomplete="off">
+        <fieldset>
+          <legend data-i18n="sec_source"></legend>
+          <label class="field wide"><span data-i18n="name"></span><input type="text" name="name" required></label>
+          <label class="field"><span data-i18n="source"></span>
+            <select name="source_mode">
+              <option value="generate" data-i18n="source_generate"></option>
+              <option value="file" data-i18n="source_file"></option>
+            </select>
+          </label>
+          <label class="field" id="pattern-field"><span data-i18n="pattern"></span>
+            <select name="pattern">
+              <option value="testsrc2">testsrc2</option>
+              <option value="smptebars">SMPTE bars</option>
+              <option value="allrgb">allrgb</option>
+              <option value="mptestsrc">mptestsrc</option>
+            </select>
+          </label>
+          <label class="field" id="file-field"><span data-i18n="file"></span><select name="source_path"></select></label>
+          <p class="hint wide" id="media-hint"></p>
+        </fieldset>
+
+        <fieldset>
+          <legend data-i18n="sec_video"></legend>
+          <label class="field wide"><span data-i18n="resolution"></span>
+            <select name="preset">
+              <option value="" data-i18n="custom"></option>
+              <option>320x240</option><option>640x480</option><option>800x600</option>
+              <option>1280x720</option><option>1920x1080</option><option>2560x1440</option>
+              <option>3840x2160</option><option>7680x4320</option>
+            </select>
+          </label>
+          <label class="field"><span data-i18n="width"></span><input type="number" name="width" min="16" max="7680" step="2" required></label>
+          <label class="field"><span data-i18n="height"></span><input type="number" name="height" min="16" max="4320" step="2" required></label>
+          <label class="field"><span>FPS</span><input type="number" name="framerate" min="1" max="240" required></label>
+          <label class="field"><span>GOP</span><input type="number" name="gop_size" min="1" max="1000" required></label>
+          <label class="field"><span data-i18n="codec"></span>
+            <select name="vcodec">
+              <option value="H264">H.264</option><option value="H265">H.265</option>
+              <option value="MJPEG">MJPEG (JPEG over RTP)</option>
+              <option value="VP9">VP9</option><option value="AV1">AV1</option>
+            </select>
+          </label>
+          <label class="field"><span data-i18n="rate_control"></span>
+            <select name="bitrate_mode"><option>CBR</option><option>VBR</option></select>
+          </label>
+          <label class="field wide"><span data-i18n="bitrate"></span><input type="number" name="video_kbps" min="50" max="200000" step="50" required></label>
+          <p class="hint wide" id="codec-hint" hidden data-i18n="av1_hint"></p>
+        </fieldset>
+
+        <fieldset>
+          <legend data-i18n="sec_overlay"></legend>
+          <label class="field wide"><span data-i18n="osd"></span><input type="text" name="osd_text" maxlength="200"></label>
+          <label class="check"><input type="checkbox" name="show_clock"><span data-i18n="clock"></span></label>
+          <label class="check"><input type="checkbox" name="enable_noise"><span data-i18n="noise"></span></label>
+          <label class="check wide"><input type="checkbox" name="enable_motion_box"><span data-i18n="motion_box"></span></label>
+        </fieldset>
+
+        <fieldset>
+          <legend data-i18n="sec_audio"></legend>
+          <label class="check wide"><input type="checkbox" name="audio_enabled"><span data-i18n="audio_enabled"></span></label>
+          <label class="field wide"><span data-i18n="audio_mode"></span>
+            <select name="audio_mode">
+              <option value="time_signal_ja" data-i18n="a_ja"></option>
+              <option value="time_signal_en" data-i18n="a_en"></option>
+              <option value="time_signal" data-i18n="a_beep"></option>
+              <option value="chime" data-i18n="a_chime"></option>
+              <option value="noise" data-i18n="a_noise"></option>
+              <option value="silent" data-i18n="a_silent"></option>
+              <option value="source" data-i18n="a_source"></option>
+            </select>
+          </label>
+          <label class="field"><span data-i18n="codec"></span>
+            <select name="acodec">
+              <option value="AAC">AAC</option><option value="G711A">G.711 A-law</option>
+              <option value="G711U">G.711 µ-law</option><option value="G726">G.726</option>
+            </select>
+          </label>
+          <label class="field"><span data-i18n="bitrate"></span><input type="number" name="audio_kbps" min="8" max="1024"></label>
+        </fieldset>
+
+        <div class="form-actions">
+          <button type="submit" class="primary" id="apply" data-i18n="apply"></button>
+          <button type="button" id="revert" data-i18n="revert"></button>
+          <span class="dirty" id="dirty" hidden data-i18n="unsaved"></span>
+          <span class="spacer"></span>
+          <button type="button" class="danger" id="delete-profile" data-i18n="delete"></button>
+        </div>
+      </form>
+    </section>
+
+    <section id="view-log" class="page" hidden>
+      <div class="toolbar">
+        <label for="log-level" data-i18n="min_level"></label>
+        <select id="log-level"><option>DEBUG</option><option selected>INFO</option><option>WARN</option><option>ERROR</option></select>
+        <button type="button" id="log-pause"></button>
+        <button type="button" id="log-clear" data-i18n="clear"></button>
+      </div>
+      <div class="log" id="log-box"><table><tbody id="log-rows"></tbody></table></div>
+    </section>
+
+    <section id="view-clients" class="page" hidden>
+      <div class="toolbar"><span class="hint" data-i18n="clients_note"></span></div>
+      <table>
+        <thead><tr><th>ID</th><th data-i18n="address"></th><th data-i18n="path"></th><th data-i18n="transport"></th><th data-i18n="duration"></th></tr></thead>
+        <tbody id="client-rows"></tbody>
+      </table>
+      <p class="empty" id="client-empty" data-i18n="no_clients"></p>
+    </section>
+
+    <section id="view-system" class="page settings" hidden>
+      <section id="access">
+        <h2 data-i18n="access"></h2>
+        <div>
+          <form id="access-form">
+            <label class="field"><span data-i18n="auth_method"></span>
+              <select name="auth_type">
+                <option value="digest">Digest</option>
+                <option value="basic">Basic</option>
+                <option value="none" data-i18n="auth_none"></option>
               </select>
-              <button @click="refreshSnapshot()" class="text-cyan-400 hover:underline">Reload</button>
-            </div>
+            </label>
+            <label class="field"><span data-i18n="user"></span><input type="text" name="auth_user" autocomplete="username"></label>
+            <label class="field"><span data-i18n="new_password"></span><input type="password" name="password" autocomplete="new-password"></label>
+            <label class="field"><span data-i18n="confirm_password"></span><input type="password" name="confirm" autocomplete="new-password"></label>
+            <p class="hint" data-i18n="access_note"></p>
+            <button type="submit" class="primary" data-i18n="apply"></button>
+          </form>
+        </div>
+      </section>
+      <section>
+        <h2 data-i18n="backup"></h2>
+        <div>
+          <p class="hint" data-i18n="backup_note"></p>
+          <div class="row">
+            <button type="button" id="export-config" data-i18n="export_config"></button>
+            <a class="button" href="/api/diagnostics/export" data-i18n="diagnostics"></a>
           </div>
-          <div class="aspect-video bg-black rounded-lg overflow-hidden border border-slate-800 flex items-center justify-center relative">
-            <template x-if="previewMode === 'mjpeg'">
-              <img :src="liveMjpegUrl" alt="Live Video Stream" class="w-full h-full object-cover">
-            </template>
-            <template x-if="previewMode === 'snapshot'">
-              <img :src="snapshotUrl" alt="Live Snapshot" class="w-full h-full object-cover">
-            </template>
-          </div>
         </div>
-
-      </div>
-    </div>
-
-    <!-- TAB 2: LIVE CONSOLE LOGS -->
-    <div x-show="currentTab === 'logs'" class="p-4 rounded-xl bg-slate-900 border border-slate-800 shadow-sm space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
-        <div class="flex items-center space-x-3">
-          <h2 class="text-base font-semibold text-white">Live System & FFmpeg Diagnostics Log</h2>
-          <span class="text-xs px-2 py-0.5 rounded font-mono bg-slate-800 text-slate-400" x-text="`${logs.length} entries`"></span>
+      </section>
+      <section>
+        <h2 data-i18n="reset"></h2>
+        <div>
+          <p class="hint" data-i18n="reset_note"></p>
+          <button type="button" class="danger" id="factory-reset" data-i18n="reset"></button>
         </div>
-        <div class="flex items-center space-x-2 text-xs">
-          <!-- Log Level Selector -->
-          <label class="text-slate-400">Min Level:</label>
-          <select x-model="minLogLevel" @change="changeLogLevel()" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white">
-            <option value="DEBUG">DEBUG</option>
-            <option value="INFO">INFO</option>
-            <option value="WARN">WARN</option>
-            <option value="ERROR">ERROR</option>
-          </select>
-
-          <button @click="isLogPaused = !isLogPaused" class="px-2.5 py-1 rounded border text-xs font-semibold"
-                  :class="isLogPaused ? 'bg-amber-950 text-amber-300 border-amber-800' : 'bg-slate-800 text-slate-300 border-slate-700'">
-            <span x-text="isLogPaused ? '▶ Resume' : '⏸ Pause'"></span>
-          </button>
-          <button @click="logs = []" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">
-            Clear
-          </button>
+      </section>
+      <section>
+        <h2 data-i18n="about"></h2>
+        <div>
+          <p class="row"><a href="/api/docs" target="_blank" rel="noopener" data-i18n="api_docs"></a><a href="/openapi.yaml" target="_blank" rel="noopener">openapi.yaml</a><a href="https://github.com/miyabiver39/mockcam" target="_blank" rel="noopener">GitHub</a></p>
+          <p class="hint">MIT License · © 2026 MockCam contributors</p>
+          <ul class="licenses" id="licenses"></ul>
         </div>
-      </div>
-
-      <!-- Log Output Box -->
-      <div class="bg-slate-950 rounded-lg p-3 font-mono text-xs text-slate-300 h-96 overflow-y-auto space-y-1 border border-slate-800" id="logBox">
-        <template x-for="(entry, index) in filteredLogs" :key="index">
-          <div class="flex items-start space-x-2 hover:bg-slate-900/50 py-0.5 px-1 rounded">
-            <span class="text-slate-500 shrink-0" x-text="entry.timestamp"></span>
-            <span class="px-1.5 py-0.2 rounded text-[10px] font-bold shrink-0"
-                  :class="{
-                    'bg-cyan-950 text-cyan-400 border border-cyan-800': entry.level === 'INFO',
-                    'bg-slate-800 text-slate-400': entry.level === 'DEBUG',
-                    'bg-amber-950 text-amber-400 border border-amber-800': entry.level === 'WARN',
-                    'bg-rose-950 text-rose-300 border border-rose-800': entry.level === 'ERROR'
-                  }"
-                  x-text="entry.level"></span>
-            <span class="text-cyan-600 font-semibold shrink-0" x-text="`[${entry.source}]`"></span>
-            <span class="break-all text-slate-200" x-text="entry.message"></span>
-          </div>
-        </template>
-        <div x-show="filteredLogs.length === 0" class="text-center text-slate-600 py-10">No log entries matching filter</div>
-      </div>
-    </div>
-
-    <!-- TAB 3: ACTIVE RTSP CLIENTS -->
-    <div x-show="currentTab === 'clients'" class="p-4 rounded-xl bg-slate-900 border border-slate-800 shadow-sm space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h2 class="text-base font-semibold text-white">Active RTSP Consumers & Connections</h2>
-        <button @click="fetchClients()" class="text-xs text-cyan-400 hover:underline">Refresh List</button>
-      </div>
-
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
-          <thead class="text-slate-400 uppercase bg-slate-950/60 border-b border-slate-800">
-            <tr>
-              <th class="px-4 py-2.5">Session ID</th>
-              <th class="px-4 py-2.5">Stream Path</th>
-              <th class="px-4 py-2.5">Transport</th>
-              <th class="px-4 py-2.5">Connected For</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-800 font-mono">
-            <template x-for="c in clients" :key="c.id">
-              <tr class="hover:bg-slate-800/40">
-                <td class="px-4 py-2.5 text-cyan-400 font-bold" x-text="c.id"></td>
-                <td class="px-4 py-2.5 text-white" x-text="`/live/${c.path}`"></td>
-                <td class="px-4 py-2.5 text-slate-400" x-text="c.transport"></td>
-                <td class="px-4 py-2.5 text-emerald-400" x-text="`${c.duration_seconds}s`"></td>
-              </tr>
-            </template>
-            <tr x-show="clients.length === 0">
-              <td colspan="4" class="px-4 py-8 text-center text-slate-500 font-sans">
-                No active RTSP clients connected at this moment.
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- TAB 4: SYSTEM & BACKUP -->
-    <div x-show="currentTab === 'system'" class="p-4 rounded-xl bg-slate-900 border border-slate-800 shadow-sm space-y-6">
-      <div>
-        <h2 class="text-base font-semibold text-white">System Configuration & Factory Reset</h2>
-        <p class="text-xs text-slate-400 mt-0.5">Export current settings, import JSON backups, or reset back to initial defaults.</p>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <!-- Export Settings -->
-        <div class="p-4 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
-          <div class="font-semibold text-sm text-white">Export Configuration</div>
-          <p class="text-xs text-slate-400">Download current camera settings as a JSON file.</p>
-          <button @click="exportConfigFile()" class="px-3 py-1.5 rounded bg-cyan-700 hover:bg-cyan-600 text-xs font-semibold text-white transition">
-            Export settings.json
-          </button>
-        </div>
-
-        <!-- Factory Reset -->
-        <div class="p-4 rounded-lg bg-slate-950 border border-rose-900/40 space-y-2">
-          <div class="font-semibold text-sm text-rose-400">Factory Reset</div>
-          <p class="text-xs text-slate-400">Restore factory profiles and initial configurations.</p>
-          <button @click="factoryReset()" class="px-3 py-1.5 rounded bg-rose-900 hover:bg-rose-800 text-xs font-semibold text-white transition">
-            Reset to Factory Defaults
-          </button>
-        </div>
-
-        <!-- Diagnostic Report -->
-        <div class="p-4 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
-          <div class="font-semibold text-sm text-white">Full Diagnostic Bundle</div>
-          <p class="text-xs text-slate-400">Export streaming metrics, system state, and recent logs for troubleshooting.</p>
-          <button @click="downloadDiagnostics()" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition">
-            Download Bundle (.json)
-          </button>
-        </div>
-      </div>
-    </div>
-
+      </section>
+    </section>
   </main>
 
-  <!-- Footer -->
-  <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-[11px] text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-slate-800/60 mt-4">
-    <span>MockCam <span x-text="status.version ? 'v' + String(status.version).replace(/^v/, '') : 'v1.6.0'"></span> &middot; MIT License &middot; &copy; 2026 MockCam contributors</span>
-    <span class="flex items-center space-x-3">
-      <a href="https://github.com/miyabiver39/mockcam" target="_blank" rel="noopener" class="hover:text-cyan-400">GitHub</a>
-      <a href="/api/docs" target="_blank" rel="noopener" class="hover:text-cyan-400" x-text="t('link_api_docs')"></a>
-      <a href="/openapi.yaml" target="_blank" rel="noopener" class="hover:text-cyan-400">OpenAPI</a>
-      <button @click="openLicenses()" class="hover:text-cyan-400 underline decoration-dotted" x-text="t('link_licenses')"></button>
-    </span>
-  </footer>
+  <div class="toast" id="toast" role="status" hidden></div>
 
-  <!-- About & Third-Party Licenses Modal -->
-  <div x-show="showLicenseModal" x-transition class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" @keydown.escape.window="showLicenseModal = false">
-    <div class="bg-slate-900 border border-slate-800 rounded-xl max-w-3xl w-full p-5 space-y-4 shadow-2xl max-h-[90vh] flex flex-col">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <div>
-          <h3 class="text-base font-bold text-white" x-text="t('licenses_title')"></h3>
-          <p class="text-xs text-slate-400" x-text="t('licenses_subtitle')"></p>
-        </div>
-        <button @click="showLicenseModal = false" class="text-slate-400 hover:text-white font-bold">&#x2715;</button>
-      </div>
-
-      <div class="text-xs text-slate-300 space-y-1">
-        <div>
-          <span class="font-semibold text-white">MockCam</span>
-          <span x-text="licenses.application.version ? 'v' + licenses.application.version : ''"></span>
-          &middot; <span x-text="licenses.application.license || 'MIT'"></span> License
-          &middot; <a :href="licenses.application.url" target="_blank" rel="noopener" class="text-cyan-400 hover:underline" x-text="licenses.application.url"></a>
-        </div>
-        <p class="text-slate-500" x-text="t('licenses_intro')"></p>
-      </div>
-
-      <div class="overflow-y-auto flex-1 -mx-1 px-1 space-y-4 text-xs">
-        <template x-for="group in licenseGroups" :key="group.kind">
-          <div>
-            <h4 class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1.5" x-text="t('licenses_kind_' + group.kind)"></h4>
-            <div class="space-y-1.5">
-              <template x-for="c in group.items" :key="c.name">
-                <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
-                  <div class="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <a :href="c.url" target="_blank" rel="noopener" class="font-semibold text-cyan-400 hover:underline break-all" x-text="c.name + (c.version ? ' ' + c.version : '')"></a>
-                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 whitespace-nowrap" x-text="c.license"></span>
-                  </div>
-                  <div class="text-slate-500 mt-0.5" x-show="c.copyright" x-text="c.copyright"></div>
-                  <div class="text-slate-400 mt-1 italic" x-show="c.notes" x-text="c.notes"></div>
-                </div>
-              </template>
-            </div>
-          </div>
-        </template>
-        <div x-show="licenses.components.length === 0" class="text-slate-500 italic" x-text="t('licenses_loading')"></div>
-      </div>
-
-      <div class="flex justify-end pt-2 border-t border-slate-800">
-        <button @click="showLicenseModal = false" class="px-4 py-1.5 text-xs font-semibold rounded bg-slate-800 text-slate-300 hover:bg-slate-700" x-text="t('btn_close')"></button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Quick Play Launch Modal -->
-  <div x-show="showLaunchModal" x-transition class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-    <div class="bg-slate-900 border border-slate-800 rounded-xl max-w-xl w-full p-5 space-y-4 shadow-2xl">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h3 class="text-base font-bold text-white">Ready-to-Play Streaming URLs</h3>
-        <button @click="showLaunchModal = false" class="text-slate-400 hover:text-white font-bold">✕</button>
-      </div>
-
-      <div class="space-y-3 text-xs">
-        <p class="text-slate-400">Copy these commands to launch VLC, FFplay, or test playback directly in your terminal:</p>
-
-        <template x-for="p in config.profiles" :key="p.token">
-          <div class="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
-            <div class="font-semibold text-cyan-400 flex items-center justify-between">
-              <span x-text="`${p.name} (${p.token})`"></span>
-              <span class="text-slate-500 font-mono text-[10px]" x-text="`${p.video.resolution.width}x${p.video.resolution.height} @ ${p.video.framerate}fps`"></span>
-            </div>
-
-            <div class="space-y-1">
-              <div class="text-slate-500">VLC Command:</div>
-              <div class="flex items-center justify-between bg-slate-900 px-2 py-1 rounded font-mono text-[11px] text-slate-300">
-                <span class="truncate" x-text="`vlc ${buildRtspUrl(p.token)}`"></span>
-                <button @click="copyToClipboard(`vlc ${buildRtspUrl(p.token)}`)" class="text-cyan-400 ml-2 hover:underline shrink-0">Copy</button>
-              </div>
-            </div>
-
-            <div class="space-y-1">
-              <div class="text-slate-500">FFplay Command (TCP Zero Latency):</div>
-              <div class="flex items-center justify-between bg-slate-900 px-2 py-1 rounded font-mono text-[11px] text-slate-300">
-                <span class="truncate" x-text="`ffplay -rtsp_transport tcp -fflags nobuffer -flags low_delay ${buildRtspUrl(p.token)}`"></span>
-                <button @click="copyToClipboard(`ffplay -rtsp_transport tcp -fflags nobuffer -flags low_delay ${buildRtspUrl(p.token)}`)" class="text-cyan-400 ml-2 hover:underline shrink-0">Copy</button>
-              </div>
-            </div>
-          </div>
-        </template>
-      </div>
-
-      <div class="flex justify-end pt-2 border-t border-slate-800">
-        <button @click="showLaunchModal = false" class="px-4 py-1.5 text-xs font-semibold rounded bg-slate-800 text-slate-300 hover:bg-slate-700">
-          Close
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    const I18N = {
-      ja: {
-        link_api_docs: "API リファレンス",
-        btn_about: "ℹ️ 情報",
-        btn_about_title: "バージョン情報とライセンス",
-        link_licenses: "サードパーティライセンス",
-        licenses_title: "バージョン情報 & サードパーティライセンス",
-        licenses_subtitle: "MockCam に含まれる、または MockCam が利用するオープンソースコンポーネント",
-        licenses_intro: "本ソフトウェアは MIT License で公開されています。以下のコンポーネントはそれぞれのライセンスに基づいて利用しています。",
-        licenses_loading: "読み込み中...",
-        btn_close: "閉じる",
-        licenses_kind_go: "Go ライブラリ",
-        licenses_kind_frontend: "フロントエンド (CDN)",
-        licenses_kind_runtime: "ランタイムツール",
-        licenses_kind_tts: "音声合成 (TTS)",
-        licenses_kind_font: "フォント",
-        btn_play_urls: "🚀 視聴URL",
-        btn_diagnostics: "📥 診断出力",
-        btn_refresh: "更新",
-        stat_active_profiles: "稼働プロファイル",
-        stat_rtsp_clients: "RTSPクライアント数",
-        stat_throughput: "送信スループット",
-        stat_packets: "送信パケット数",
-        stat_uptime: "稼働時間",
-        tab_profiles: "カメラ & 配信プロファイル",
-        tab_logs: "ライブコンソールログ",
-        tab_clients: "接続中RTSPクライアント",
-        tab_system: "システム & バックアップ",
-        sec_security: "セキュリティ & 認証設定",
-        btn_save_auth: "認証モード保存",
-        label_auth_mode: "認証方式",
-        opt_no_auth: "認証なし (No Auth - 自由アクセス)",
-        label_user: "ユーザー名",
-        label_pass: "パスワード",
-        sec_profiles_title: "映像・音声プロファイル",
-        btn_add_profile: "+ プロファイル追加",
-        btn_copy_url: "URLコピー",
-        btn_delete: "✕ 削除",
-        label_resolution: "解像度 (幅 x 高)",
-        opt_custom_res: "-- プリセット選択 --",
-        label_fps_gop: "FPS / GOP",
-        label_video_codec: "映像コーデック",
-        label_bitrate_mode: "ビットレート制御",
-        label_video_bitrate: "映像ビットレート (kbps)",
-        label_audio_mode: "音声モード",
-        opt_audio_timesignal_ja: "時報117 (日本語音声読み上げ)",
-        opt_audio_timesignal_en: "時報117 (英語音声読み上げ)",
-        opt_audio_timesignal_beep: "時報 (880Hzビープ音)",
-        label_audio_codec: "音声コーデック",
-        label_audio_bitrate: "音声ビットレート (kbps)",
-        label_osd_text: "カスタム OSD 文字重畳",
-        chk_noise: "センサノイズシミュレート",
-        chk_motion_box: "動体検知用ボックス描画 (VMS検証用)",
-        btn_save_reload: "保存 & ホットリロード",
-        btn_saving: "保存・再起動中...",
-        toast_copied: "クリップボードにコピーしました！",
-        toast_saved: "プロファイルを更新し、ホットリロードしました！",
-        toast_auth_saved: "認証設定を保存しました！",
-        ws_live: "WebSocket 接続中",
-        ws_disconnected: "切断"
-      },
-      en: {
-        link_api_docs: "API Reference",
-        btn_about: "ℹ️ About",
-        btn_about_title: "Version & licenses",
-        link_licenses: "Third-party licenses",
-        licenses_title: "About & Third-Party Licenses",
-        licenses_subtitle: "Open-source components bundled with or used by MockCam",
-        licenses_intro: "This software is released under the MIT License. The components below are used under their respective licenses.",
-        licenses_loading: "Loading...",
-        btn_close: "Close",
-        licenses_kind_go: "Go libraries",
-        licenses_kind_frontend: "Frontend (CDN)",
-        licenses_kind_runtime: "Runtime tools",
-        licenses_kind_tts: "Speech synthesis (TTS)",
-        licenses_kind_font: "Fonts",
-        btn_play_urls: "🚀 Play URLs",
-        btn_diagnostics: "📥 Diagnostics",
-        btn_refresh: "Refresh",
-        stat_active_profiles: "Active Profiles",
-        stat_rtsp_clients: "RTSP Clients",
-        stat_throughput: "Out Throughput",
-        stat_packets: "Packets Dispatched",
-        stat_uptime: "Server Uptime",
-        tab_profiles: "Camera & Stream Profiles",
-        tab_logs: "Live Console Logs",
-        tab_clients: "Active RTSP Clients",
-        tab_system: "System & Backup",
-        sec_security: "Security & Authentication",
-        btn_save_auth: "Save Auth Mode",
-        label_auth_mode: "Auth Mode",
-        opt_no_auth: "No Auth (Free access)",
-        label_user: "User",
-        label_pass: "Password",
-        sec_profiles_title: "Video & Audio Profiles",
-        btn_add_profile: "+ Add Profile",
-        btn_copy_url: "Copy URL",
-        btn_delete: "✕ Delete",
-        label_resolution: "Resolution (W x H)",
-        opt_custom_res: "-- Preset --",
-        label_fps_gop: "FPS / GOP",
-        label_video_codec: "Video Codec",
-        label_bitrate_mode: "Bitrate Mode",
-        label_video_bitrate: "Video Bitrate (kbps)",
-        label_pattern: "Pattern Generator",
-        label_audio_mode: "Audio Mode",
-        opt_audio_timesignal_ja: "Time Signal 117 (Japanese Voice)",
-        opt_audio_timesignal_en: "Time Signal 117 (English Voice)",
-        opt_audio_timesignal_beep: "Time Signal (880Hz Beep)",
-        label_audio_codec: "Audio Codec",
-        label_audio_bitrate: "Audio Bitrate (kbps)",
-        label_osd_text: "Custom OSD Text Overlay",
-        chk_noise: "Simulate Sensor Noise",
-        chk_motion_box: "Moving Target Box (VMS Motion Test)",
-        btn_save_reload: "Save & Hot-Reload",
-        btn_saving: "Saving & Restarting...",
-        toast_copied: "Copied to clipboard!",
-        toast_saved: "Profile updated and hot-reloaded!",
-        toast_auth_saved: "Auth settings updated!",
-        ws_live: "WebSocket Live",
-        ws_disconnected: "Disconnected"
-      },
-      zh: {
-        link_api_docs: "API 参考",
-        btn_about: "ℹ️ 关于",
-        btn_about_title: "版本与许可证",
-        link_licenses: "第三方许可证",
-        licenses_title: "关于 & 第三方许可证",
-        licenses_subtitle: "MockCam 内置或使用的开源组件",
-        licenses_intro: "本软件基于 MIT 许可证发布。以下组件依据各自的许可证使用。",
-        licenses_loading: "加载中...",
-        btn_close: "关闭",
-        licenses_kind_go: "Go 库",
-        licenses_kind_frontend: "前端 (CDN)",
-        licenses_kind_runtime: "运行时工具",
-        licenses_kind_tts: "语音合成 (TTS)",
-        licenses_kind_font: "字体",
-        btn_play_urls: "🚀 播放URL",
-        btn_diagnostics: "📥 诊断信息",
-        btn_refresh: "刷新",
-        stat_active_profiles: "活动配置文件",
-        stat_rtsp_clients: "RTSP 客户端",
-        stat_throughput: "输出吞吐量",
-        stat_packets: "已发送数据包",
-        stat_uptime: "服务器运行时间",
-        tab_profiles: "摄像头与流配置",
-        tab_logs: "实时控制台日志",
-        tab_clients: "活跃 RTSP 客户端",
-        tab_system: "系统与备份",
-        sec_security: "安全与认证设置",
-        btn_save_auth: "保存认证模式",
-        label_auth_mode: "认证模式",
-        opt_no_auth: "无认证 (自由访问)",
-        label_user: "用户名",
-        label_pass: "密码",
-        sec_profiles_title: "视频与音频配置文件",
-        btn_add_profile: "+ 添加配置",
-        btn_copy_url: "复制 URL",
-        btn_delete: "✕ 删除",
-        label_resolution: "分辨率 (宽 x 高)",
-        opt_custom_res: "-- 预设分辨率 --",
-        label_fps_gop: "FPS / GOP",
-        label_video_codec: "视频编码",
-        label_bitrate_mode: "码率控制",
-        label_video_bitrate: "视频码率 (kbps)",
-        label_pattern: "测试图像发生器",
-        label_audio_mode: "音频模式",
-        label_audio_codec: "音频编码",
-        label_audio_bitrate: "音频码率 (kbps)",
-        label_osd_text: "自定义 OSD 文本",
-        chk_noise: "模拟传感器噪点",
-        chk_motion_box: "移动目标检测框 (VMS测试)",
-        btn_save_reload: "保存并热重载",
-        btn_saving: "正在保存并重启...",
-        toast_copied: "已复制到剪贴板！",
-        toast_saved: "配置已更新并热重载！",
-        toast_auth_saved: "认证设置已保存！",
-        ws_live: "WebSocket 正常",
-        ws_disconnected: "连接断开"
-      },
-      ko: {
-        link_api_docs: "API 레퍼런스",
-        btn_about: "ℹ️ 정보",
-        btn_about_title: "버전 및 라이선스",
-        link_licenses: "서드파티 라이선스",
-        licenses_title: "정보 & 서드파티 라이선스",
-        licenses_subtitle: "MockCam에 포함되거나 MockCam이 사용하는 오픈소스 구성 요소",
-        licenses_intro: "이 소프트웨어는 MIT 라이선스로 공개됩니다. 아래 구성 요소는 각각의 라이선스에 따라 사용됩니다.",
-        licenses_loading: "불러오는 중...",
-        btn_close: "닫기",
-        licenses_kind_go: "Go 라이브러리",
-        licenses_kind_frontend: "프론트엔드 (CDN)",
-        licenses_kind_runtime: "런타임 도구",
-        licenses_kind_tts: "음성 합성 (TTS)",
-        licenses_kind_font: "글꼴",
-        btn_play_urls: "🚀 재생 URL",
-        btn_diagnostics: "📥 진단 번들",
-        btn_refresh: "새로고침",
-        stat_active_profiles: "활성 프로필",
-        stat_rtsp_clients: "RTSP 클라이언트",
-        stat_throughput: "전송 대역폭",
-        stat_packets: "전송 패킷 수",
-        stat_uptime: "가동 시간",
-        tab_profiles: "카메라 및 스트림 프로필",
-        tab_logs: "실시간 콘솔 로그",
-        tab_clients: "접속된 RTSP 클라이언트",
-        tab_system: "시스템 및 백업",
-        sec_security: "보안 및 인증 설정",
-        btn_save_auth: "인증 모드 저장",
-        label_auth_mode: "인증 모드",
-        opt_no_auth: "인증 없음 (자유 접근)",
-        label_user: "사용자명",
-        label_pass: "비밀번호",
-        sec_profiles_title: "비디오 및 오디오 프로필",
-        btn_add_profile: "+ 프로필 추가",
-        btn_copy_url: "URL 복사",
-        btn_delete: "✕ 삭제",
-        label_resolution: "해상도 (가로 x 세로)",
-        opt_custom_res: "-- 프리셋 선택 --",
-        label_fps_gop: "FPS / GOP",
-        label_video_codec: "비디오 코덱",
-        label_bitrate_mode: "비트레이트 모드",
-        label_video_bitrate: "비디오 비트레이트 (kbps)",
-        label_pattern: "패턴 생성기",
-        label_audio_mode: "오디오 모드",
-        label_audio_codec: "오디오 코덱",
-        label_audio_bitrate: "오디오 비트레이트 (kbps)",
-        label_osd_text: "사용자 지정 OSD 텍스트",
-        chk_noise: "센서 노이즈 시뮬레이션",
-        chk_motion_box: "움직이는 바운딩 박스 (VMS 모션 테스트)",
-        btn_save_reload: "저장 및 핫 리로드",
-        btn_saving: "저장 및 재시작 중...",
-        toast_copied: "클립보드에 복사되었습니다!",
-        toast_saved: "프로필이 업데이트되고 핫 리로드되었습니다!",
-        toast_auth_saved: "인증 설정이 저장되었습니다!",
-        ws_live: "WebSocket 연결됨",
-        ws_disconnected: "연결 끊김"
-      },
-      es: {
-        link_api_docs: "Referencia de API",
-        btn_about: "ℹ️ Acerca de",
-        btn_about_title: "Versión y licencias",
-        link_licenses: "Licencias de terceros",
-        licenses_title: "Acerca de & Licencias de terceros",
-        licenses_subtitle: "Componentes de código abierto incluidos o utilizados por MockCam",
-        licenses_intro: "Este software se publica bajo la licencia MIT. Los componentes siguientes se utilizan bajo sus respectivas licencias.",
-        licenses_loading: "Cargando...",
-        btn_close: "Cerrar",
-        licenses_kind_go: "Bibliotecas Go",
-        licenses_kind_frontend: "Frontend (CDN)",
-        licenses_kind_runtime: "Herramientas de ejecución",
-        licenses_kind_tts: "Síntesis de voz (TTS)",
-        licenses_kind_font: "Fuentes",
-        btn_play_urls: "🚀 URLs de Transmisión",
-        btn_diagnostics: "📥 Diagnósticos",
-        btn_refresh: "Actualizar",
-        stat_active_profiles: "Perfiles Activos",
-        stat_rtsp_clients: "Clientes RTSP",
-        stat_throughput: "Rendimiento Saliente",
-        stat_packets: "Paquetes Enviados",
-        stat_uptime: "Tiempo de Actividad",
-        tab_profiles: "Perfiles de Cámara",
-        tab_logs: "Consola en Vivo",
-        tab_clients: "Clientes RTSP Activos",
-        tab_system: "Sistema y Respaldo",
-        sec_security: "Seguridad y Autenticación",
-        btn_save_auth: "Guardar Autenticación",
-        label_auth_mode: "Modo de Autenticación",
-        opt_no_auth: "Sin Autenticación (Acceso Libre)",
-        label_user: "Usuario",
-        label_pass: "Contraseña",
-        sec_profiles_title: "Perfiles de Video y Audio",
-        btn_add_profile: "+ Añadir Perfil",
-        btn_copy_url: "Copiar URL",
-        btn_delete: "✕ Eliminar",
-        label_resolution: "Resolución (Ancho x Alto)",
-        opt_custom_res: "-- Preajuste --",
-        label_fps_gop: "FPS / GOP",
-        label_video_codec: "Códec de Video",
-        label_bitrate_mode: "Modo de Tasa de Bits",
-        label_video_bitrate: "Tasa de Bits de Video (kbps)",
-        label_pattern: "Generador de Patrones",
-        label_audio_mode: "Modo de Audio",
-        label_audio_codec: "Códec de Audio",
-        label_audio_bitrate: "Tasa de Bits de Audio (kbps)",
-        label_osd_text: "Texto OSD Personalizado",
-        chk_noise: "Simular Ruido de Sensor",
-        chk_motion_box: "Recuadro en Movimiento (Prueba VMS)",
-        btn_save_reload: "Guardar y Recargar",
-        btn_saving: "Guardando y reiniciando...",
-        toast_copied: "¡Copiado al portapapeles!",
-        toast_saved: "¡Perfil actualizado y recargado!",
-        toast_auth_saved: "¡Configuración de autenticación guardada!",
-        ws_live: "WebSocket En Vivo",
-        ws_disconnected: "Desconectado"
-      },
-      fr: {
-        link_api_docs: "Référence API",
-        btn_about: "ℹ️ À propos",
-        btn_about_title: "Version et licences",
-        link_licenses: "Licences tierces",
-        licenses_title: "À propos & Licences tierces",
-        licenses_subtitle: "Composants open source inclus ou utilisés par MockCam",
-        licenses_intro: "Ce logiciel est publié sous licence MIT. Les composants ci-dessous sont utilisés selon leurs licences respectives.",
-        licenses_loading: "Chargement...",
-        btn_close: "Fermer",
-        licenses_kind_go: "Bibliothèques Go",
-        licenses_kind_frontend: "Frontend (CDN)",
-        licenses_kind_runtime: "Outils d'exécution",
-        licenses_kind_tts: "Synthèse vocale (TTS)",
-        licenses_kind_font: "Polices",
-        btn_play_urls: "🚀 URLs de Flux",
-        btn_diagnostics: "📥 Diagnostics",
-        btn_refresh: "Actualiser",
-        stat_active_profiles: "Profils Actifs",
-        stat_rtsp_clients: "Clients RTSP",
-        stat_throughput: "Débit Sortant",
-        stat_packets: "Paquets Envoyés",
-        stat_uptime: "Temps de Fonctionnement",
-        tab_profiles: "Profils Caméra & Flux",
-        tab_logs: "Journaux en Direct",
-        tab_clients: "Clients RTSP Actifs",
-        tab_system: "Système & Sauvegarde",
-        sec_security: "Sécurité & Authentification",
-        btn_save_auth: "Enregistrer l'Auth",
-        label_auth_mode: "Mode d'Authentification",
-        opt_no_auth: "Aucune Authentification",
-        label_user: "Utilisateur",
-        label_pass: "Mot de Passe",
-        sec_profiles_title: "Profils Vidéo & Audio",
-        btn_add_profile: "+ Ajouter un Profil",
-        btn_copy_url: "Copier l'URL",
-        btn_delete: "✕ Supprimer",
-        label_resolution: "Résolution (L x H)",
-        opt_custom_res: "-- Préréglage --",
-        label_fps_gop: "FPS / GOP",
-        label_video_codec: "Codec Vidéo",
-        label_bitrate_mode: "Mode de Débit",
-        label_video_bitrate: "Débit Vidéo (kbps)",
-        label_pattern: "Générateur de Mire",
-        label_audio_mode: "Mode Audio",
-        label_audio_codec: "Codec Audio",
-        label_audio_bitrate: "Débit Audio (kbps)",
-        label_osd_text: "Texte OSD Personnalisé",
-        chk_noise: "Simuler Bruit Capteur",
-        chk_motion_box: "Boîte de Détection de Mouvement",
-        btn_save_reload: "Sauvegarder & Recharger",
-        btn_saving: "Sauvegarde et redémarrage...",
-        toast_copied: "Copié dans le presse-papiers !",
-        toast_saved: "Profil mis à jour et rechargé !",
-        toast_auth_saved: "Paramètres d'authentification enregistrés !",
-        ws_live: "WebSocket En Ligne",
-        ws_disconnected: "Déconnecté"
-      },
-      de: {
-        link_api_docs: "API-Referenz",
-        btn_about: "ℹ️ Info",
-        btn_about_title: "Version & Lizenzen",
-        link_licenses: "Drittanbieter-Lizenzen",
-        licenses_title: "Info & Drittanbieter-Lizenzen",
-        licenses_subtitle: "Open-Source-Komponenten, die MockCam enthält oder verwendet",
-        licenses_intro: "Diese Software wird unter der MIT-Lizenz veröffentlicht. Die folgenden Komponenten werden gemäß ihren jeweiligen Lizenzen verwendet.",
-        licenses_loading: "Wird geladen...",
-        btn_close: "Schließen",
-        licenses_kind_go: "Go-Bibliotheken",
-        licenses_kind_frontend: "Frontend (CDN)",
-        licenses_kind_runtime: "Laufzeit-Tools",
-        licenses_kind_tts: "Sprachsynthese (TTS)",
-        licenses_kind_font: "Schriftarten",
-        btn_play_urls: "🚀 Stream URLs",
-        btn_diagnostics: "📥 Diagnose",
-        btn_refresh: "Aktualisieren",
-        stat_active_profiles: "Aktive Profile",
-        stat_rtsp_clients: "RTSP-Clients",
-        stat_throughput: "Ausgangs-Durchsatz",
-        stat_packets: "Gesendete Pakete",
-        stat_uptime: "Betriebszeit",
-        tab_profiles: "Kamera & Stream-Profile",
-        tab_logs: "Live-Konsolenprotokolle",
-        tab_clients: "Aktive RTSP-Clients",
-        tab_system: "System & Backup",
-        sec_security: "Sicherheit & Authentifizierung",
-        btn_save_auth: "Auth-Modus Speichern",
-        label_auth_mode: "Authentifizierungsmodus",
-        opt_no_auth: "Keine Authentifizierung (Freier Zugriff)",
-        label_user: "Benutzer",
-        label_pass: "Passwort",
-        sec_profiles_title: "Video- & Audioprofile",
-        btn_add_profile: "+ Profil Hinzufügen",
-        btn_copy_url: "URL Kopieren",
-        btn_delete: "✕ Löschen",
-        label_resolution: "Auflösung (B x H)",
-        opt_custom_res: "-- Voreinstellung --",
-        label_fps_gop: "FPS / GOP",
-        label_video_codec: "Video-Codec",
-        label_bitrate_mode: "Bitratenmodus",
-        label_video_bitrate: "Video-Bitrate (kbps)",
-        label_pattern: "Testbildgenerator",
-        label_audio_mode: "Audiomodus",
-        label_audio_codec: "Audio-Codec",
-        label_audio_bitrate: "Audio-Bitrate (kbps)",
-        label_osd_text: "Benutzerdefinierter OSD-Text",
-        chk_noise: "Sensorrauschen simulieren",
-        chk_motion_box: "Bewegtes Zielrechteck (VMS-Test)",
-        btn_save_reload: "Speichern & Neu Laden",
-        btn_saving: "Speichern & Neustarten...",
-        toast_copied: "In die Zwischenablage kopiert!",
-        toast_saved: "Profil aktualisiert und neu geladen!",
-        toast_auth_saved: "Authentifizierungseinstellungen gespeichert!",
-        ws_live: "WebSocket Verbunden",
-        ws_disconnected: "Getrennt"
-      }
-    };
-
-    function detectBrowserLang() {
-      const saved = localStorage.getItem('mockcam_lang');
-      if (saved && I18N[saved]) return saved;
-      const navLang = (navigator.language || navigator.userLanguage || 'en').toLowerCase();
-      if (navLang.startsWith('ja')) return 'ja';
-      if (navLang.startsWith('zh')) return 'zh';
-      if (navLang.startsWith('ko')) return 'ko';
-      if (navLang.startsWith('es')) return 'es';
-      if (navLang.startsWith('fr')) return 'fr';
-      if (navLang.startsWith('de')) return 'de';
-      return 'en';
-    }
-
-    function mockCamApp() {
-      return {
-        currentLang: detectBrowserLang(),
-        t(key) {
-          const dict = I18N[this.currentLang] || I18N.en;
-          return dict[key] || I18N.en[key] || key;
-        },
-        setLang(lang) {
-          if (I18N[lang]) {
-            this.currentLang = lang;
-            localStorage.setItem('mockcam_lang', lang);
-          }
-        },
-        getResolutionPreset(profile) {
-          if (!profile || !profile.video || !profile.video.resolution) return '';
-          const w = profile.video.resolution.width;
-          const h = profile.video.resolution.height;
-          const val = `${w}x${h}`;
-          const presets = [
-            '320x240', '480x320', '640x480', '800x600',
-            '1280x720', '1920x1080', '2560x1440',
-            '3840x2160', '7680x4320', '15360x8640'
-          ];
-          return presets.includes(val) ? val : '';
-        },
-        applyResolutionPreset(profile, val) {
-          if (!val) return;
-          const parts = val.split('x');
-          if (parts.length === 2) {
-            const w = parseInt(parts[0], 10);
-            const h = parseInt(parts[1], 10);
-            if (!isNaN(w) && !isNaN(h) && w > 0 && h > 0) {
-              profile.video.resolution.width = w;
-              profile.video.resolution.height = h;
-              profile.video.resolution = { width: w, height: h };
-            }
-          }
-        },
-        savingToken: null,
-        isSaving(token) {
-          return this.savingToken === token;
-        },
-        currentTab: 'profiles',
-        status: {},
-        config: {
-          server: {
-            auth_type: 'digest',
-            auth_user: 'admin',
-            auth_pass: 'admin1234',
-            rtsp_port: 8554,
-            http_port: 8080,
-            onvif_port: 3702,
-            device_info: {}
-          },
-          profiles: [],
-          ptz: { pan: 0, tilt: 0, zoom: 0 }
-        },
-        ptz: { pan: 0, tilt: 0, zoom: 0, is_moving: false },
-        ptzPresets: [],
-        clients: [],
-        logs: [],
-        minLogLevel: 'INFO',
-        isLogPaused: false,
-        wsConnected: false,
-        ws: null,
-        previewMode: 'mjpeg',
-        liveMjpegUrl: '/api/mjpeg/Profile_1',
-        snapshotUrl: '/api/snapshot/Profile_1?t=' + Date.now(),
-        snapshotInterval: 3000,
-        snapshotTimer: null,
-        showLaunchModal: false,
-        showLicenseModal: false,
-        licenses: { application: {}, components: [] },
-        toast: { show: false, message: '', type: 'success' },
-
-        init() {
-          this.refreshAll();
-          this.connectWebSocket();
-          this.fetchLogs();
-          this.fetchClients();
-          this.fetchPresets();
-          this.updateSnapshotTimer();
-          this.setupKeyboardPTZ();
-          setInterval(() => this.fetchStatus(), 3000);
-          setInterval(() => this.fetchClients(), 5000);
-        },
-
-        showToast(message, type = 'success') {
-          this.toast = { show: true, message, type };
-          setTimeout(() => { this.toast.show = false; }, 3000);
-        },
-
-        async refreshAll() {
-          await this.fetchStatus();
-          await this.fetchConfig();
-          await this.fetchPresets();
-          this.refreshSnapshot();
-        },
-
-        async fetchStatus() {
-          try {
-            const res = await fetch('/api/status');
-            if (res.ok) this.status = await res.json();
-          } catch (e) {
-            console.error(e);
-          }
-        },
-
-        async fetchConfig() {
-          try {
-            const res = await fetch('/api/config');
-            if (res.ok) this.config = await res.json();
-          } catch (e) {
-            console.error(e);
-          }
-        },
-
-        async fetchClients() {
-          try {
-            const res = await fetch('/api/clients');
-            if (res.ok) this.clients = await res.json();
-          } catch (e) {
-            console.error(e);
-          }
-        },
-
-        async fetchLogs() {
-          try {
-            const res = await fetch('/api/logs');
-            if (res.ok) this.logs = await res.json();
-          } catch (e) {
-            console.error(e);
-          }
-        },
-
-        async fetchPresets() {
-          try {
-            const res = await fetch('/api/ptz/presets');
-            if (res.ok) this.ptzPresets = await res.json() || [];
-          } catch (e) {
-            console.error(e);
-          }
-        },
-
-        get filteredLogs() {
-          const levels = ['DEBUG', 'INFO', 'WARN', 'ERROR'];
-          const minIdx = levels.indexOf(this.minLogLevel);
-          return this.logs.filter(l => levels.indexOf(l.level) >= minIdx);
-        },
-
-        async changeLogLevel() {
-          try {
-            await fetch('/api/logs', {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ level: this.minLogLevel }),
-            });
-            this.showToast(`Log level changed to ${this.minLogLevel}`);
-          } catch (e) {
-            this.showToast(e.message, 'error');
-          }
-        },
-
-        async saveProfile(token, profile) {
-          if (this.savingToken) return;
-          this.savingToken = token;
-          try {
-            if (profile.video && profile.video.resolution) {
-              profile.video.resolution.width = parseInt(profile.video.resolution.width, 10) || 1920;
-              profile.video.resolution.height = parseInt(profile.video.resolution.height, 10) || 1080;
-            }
-            const res = await fetch(`/api/profiles/${token}`, {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(profile),
-            });
-            if (res.ok) {
-              this.showToast(this.t('toast_saved'));
-              await this.fetchConfig();
-            } else {
-              this.showToast(`Failed to update profile: ${await res.text()}`, 'error');
-            }
-          } catch (e) {
-            this.showToast(e.message, 'error');
-          } finally {
-            this.savingToken = null;
-          }
-        },
-
-        async addNewProfile() {
-          const num = (this.config.profiles?.length || 0) + 1;
-          const newProfile = {
-            token: `Profile_${num}`,
-            name: `Stream_${num}_720p`,
-            source_mode: "generate",
-            source_path: "",
-            video: {
-              codec: "H264",
-              resolution: { width: 1280, height: 720 },
-              framerate: 25,
-              gop_size: 25,
-              bitrate_mode: "CBR",
-              bitrate_limit_kbps: 2000,
-              quality: 4.0,
-              pattern: "testsrc2",
-              show_clock: true
-            },
-            audio: {
-              enabled: true,
-              mode: "time_signal",
-              codec: "AAC",
-              bitrate_kbps: 128,
-              sample_rate: 44100
-            }
-          };
-
-          try {
-            const res = await fetch('/api/profiles', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(newProfile),
-            });
-            if (res.ok) {
-              this.showToast(`Created new profile '${newProfile.token}'`);
-              await this.fetchConfig();
-            } else {
-              this.showToast(`Failed: ${await res.text()}`, 'error');
-            }
-          } catch (e) {
-            this.showToast(e.message, 'error');
-          }
-        },
-
-        async deleteProfile(token) {
-          if (!confirm(`Delete profile '${token}'?`)) return;
-          try {
-            const res = await fetch(`/api/profiles/${token}`, { method: 'DELETE' });
-            if (res.ok) {
-              this.showToast(`Deleted profile '${token}'`);
-              await this.fetchConfig();
-            } else {
-              this.showToast(`Failed: ${await res.text()}`, 'error');
-            }
-          } catch (e) {
-            this.showToast(e.message, 'error');
-          }
-        },
-
-        async saveServerAuth() {
-          try {
-            const res = await fetch('/api/config', {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ server: this.config.server }),
-            });
-            if (res.ok) {
-              const mode = this.config.server.auth_type === 'none' ? '認証なし (No Auth)' : this.config.server.auth_type;
-              this.showToast(`認証モードを更新しました: ${mode}`);
-              await this.refreshAll();
-            } else {
-              this.showToast('認証設定の保存に失敗しました: ' + (await res.text()), 'error');
-            }
-          } catch (e) {
-            this.showToast(e.message, 'error');
-          }
-        },
-
-        async saveCurrentPreset() {
-          const name = prompt('Enter preset name:', `Preset_${this.ptzPresets.length + 1}`);
-          if (!name) return;
-          try {
-            const res = await fetch('/api/ptz/presets', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'save_current', name }),
-            });
-            if (res.ok) {
-              this.showToast(`Saved preset '${name}'`);
-              await this.fetchPresets();
-            }
-          } catch (e) {
-            this.showToast(e.message, 'error');
-          }
-        },
-
-        async gotoPreset(name) {
-          try {
-            const res = await fetch('/api/ptz/presets', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'goto', name }),
-            });
-            if (res.ok) this.showToast(`Moving to '${name}'`);
-          } catch (e) {
-            this.showToast(e.message, 'error');
-          }
-        },
-
-        async deletePreset(name) {
-          try {
-            await fetch('/api/ptz/presets', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'delete', name }),
-            });
-            await this.fetchPresets();
-          } catch (e) {
-            console.error(e);
-          }
-        },
-
-        async factoryReset() {
-          if (!confirm('Are you sure you want to reset all configurations to factory defaults?')) return;
-          try {
-            const res = await fetch('/api/config/reset', { method: 'POST' });
-            if (res.ok) {
-              this.showToast('Factory reset complete!');
-              await this.refreshAll();
-            }
-          } catch (e) {
-            this.showToast(e.message, 'error');
-          }
-        },
-
-        exportConfigFile() {
-          const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(this.config, null, 2));
-          const dlAnchorElem = document.createElement('a');
-          dlAnchorElem.setAttribute("href", dataStr);
-          dlAnchorElem.setAttribute("download", "settings.json");
-          dlAnchorElem.click();
-        },
-
-        downloadDiagnostics() {
-          window.location.href = '/api/diagnostics/export';
-        },
-
-        async openLicenses() {
-          this.showLicenseModal = true;
-          if (this.licenses.components.length > 0) return;
-          try {
-            const res = await fetch('/api/licenses');
-            if (res.ok) this.licenses = await res.json();
-          } catch (e) {
-            console.error('Failed to load licenses', e);
-          }
-        },
-
-        get licenseGroups() {
-          const order = ['go', 'frontend', 'runtime', 'tts', 'font'];
-          const groups = {};
-          for (const c of this.licenses.components) {
-            (groups[c.kind] = groups[c.kind] || []).push(c);
-          }
-          return order.filter(k => groups[k]).map(k => ({ kind: k, items: groups[k] }));
-        },
-
-        connectWebSocket() {
-          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-          const wsUrl = `${protocol}//${window.location.host}/ws`;
-          this.ws = new WebSocket(wsUrl);
-
-          this.ws.onopen = () => {
-            this.wsConnected = true;
-          };
-
-          this.ws.onmessage = (event) => {
-            try {
-              const data = JSON.parse(event.data);
-              if (data.type === 'ptz') {
-                this.ptz.pan = data.pan;
-                this.ptz.tilt = data.tilt;
-                this.ptz.zoom = data.zoom;
-                this.ptz.is_moving = data.is_moving;
-              } else if (data.type === 'log') {
-                if (!this.isLogPaused) {
-                  this.logs.push(data.entry);
-                  if (this.logs.length > 500) this.logs.shift();
-                  const box = document.getElementById('logBox');
-                  if (box) box.scrollTop = box.scrollHeight;
-                }
-              }
-            } catch (e) {
-              console.error(e);
-            }
-          };
-
-          this.ws.onclose = () => {
-            this.wsConnected = false;
-            setTimeout(() => this.connectWebSocket(), 2000);
-          };
-        },
-
-        nudgePTZ(deltaPan, deltaTilt) {
-          this.ptz.pan = Math.max(-1, Math.min(1, this.ptz.pan + deltaPan));
-          this.ptz.tilt = Math.max(-1, Math.min(1, this.ptz.tilt + deltaTilt));
-          this.updatePTZPosition();
-        },
-
-        resetPTZ() {
-          this.ptz.pan = 0;
-          this.ptz.tilt = 0;
-          this.ptz.zoom = 0;
-          this.updatePTZPosition();
-        },
-
-        updatePTZPosition() {
-          fetch('/api/ptz', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'absolute',
-              pan: this.ptz.pan,
-              tilt: this.ptz.tilt,
-              zoom: this.ptz.zoom,
-            }),
-          });
-        },
-
-        updateSnapshotTimer() {
-          if (this.snapshotTimer) clearInterval(this.snapshotTimer);
-          if (this.snapshotInterval > 0) {
-            this.snapshotTimer = setInterval(() => this.refreshSnapshot(), this.snapshotInterval);
-          }
-        },
-
-        setupKeyboardPTZ() {
-          window.addEventListener('keydown', (e) => {
-            if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
-            const key = e.key.toLowerCase();
-            if (key === 'w' || key === 'arrowup') { e.preventDefault(); this.nudgePTZ(0, 0.1); }
-            else if (key === 's' || key === 'arrowdown') { e.preventDefault(); this.nudgePTZ(0, -0.1); }
-            else if (key === 'a' || key === 'arrowleft') { e.preventDefault(); this.nudgePTZ(-0.1, 0); }
-            else if (key === 'd' || key === 'arrowright') { e.preventDefault(); this.nudgePTZ(0.1, 0); }
-            else if (key === '+' || key === '=') { e.preventDefault(); this.ptz.zoom = Math.min(1.0, this.ptz.zoom + 0.05); this.updatePTZPosition(); }
-            else if (key === '-' || key === '_') { e.preventDefault(); this.ptz.zoom = Math.max(0.0, this.ptz.zoom - 0.05); this.updatePTZPosition(); }
-            else if (key === ' ') { e.preventDefault(); this.resetPTZ(); }
-          });
-        },
-
-        refreshSnapshot() {
-          const token = (this.config.profiles && this.config.profiles.length > 0) ? this.config.profiles[0].token : 'Profile_1';
-          this.snapshotUrl = `/api/snapshot/${token}?t=${Date.now()}`;
-          this.liveMjpegUrl = `/api/mjpeg/${token}?t=${Date.now()}`;
-        },
-
-        buildRtspUrl(token) {
-          const host = window.location.hostname || '127.0.0.1';
-          const port = this.status.rtsp_port || 8554;
-          if (this.config.server.auth_type !== 'none' && this.config.server.auth_user) {
-            return `rtsp://${this.config.server.auth_user}:${this.config.server.auth_pass}@${host}:${port}/live/${token}`;
-          }
-          return `rtsp://${host}:${port}/live/${token}`;
-        },
-
-        copyStreamUrl(token) {
-          this.copyToClipboard(this.buildRtspUrl(token));
-        },
-
-        copyToClipboard(text) {
-          navigator.clipboard.writeText(text).then(() => {
-            this.showToast('Copied to clipboard!');
-          });
-        },
-
-        formatUptime(sec) {
-          if (!sec) return '0s';
-          const h = Math.floor(sec / 3600);
-          const m = Math.floor((sec % 3600) / 60);
-          const s = Math.floor(sec % 60);
-          if (h > 0) return `${h}h ${m}m ${s}s`;
-          if (m > 0) return `${m}m ${s}s`;
-          return `${s}s`;
-        }
-      };
-    }
-  </script>
+  <script src="/i18n.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>

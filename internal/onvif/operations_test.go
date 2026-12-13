@@ -421,3 +421,22 @@ func TestMetadataStream(t *testing.T) {
 		"<x:Name>meta</x:Name><x:Configuration><x:Type>Metadata</x:Type><x:Token>"+config.MetadataConfigToken+"</x:Token></x:Configuration>")
 	want("PTZStatus")
 }
+
+// With the UDP transport disabled (the container default) multicast must not be
+// advertised, and the public ports replace the listening ones.
+func TestAdvertisementsFollowTheDeployment(t *testing.T) {
+	t.Setenv(config.RTPPortEnv, "0")
+	t.Setenv(config.PublicRTSPPortEnv, "18554")
+	srv, _, _ := setupRecording(t)
+
+	for path, actions := range map[string][]string{
+		"/onvif/media_service":  {"GetServiceCapabilities"},
+		"/onvif/media2_service": {"GetServiceCapabilities"},
+	} {
+		each(t, srv, path, "", `RTPMulticast="false"`, actions...)
+	}
+	each(t, srv, "/onvif/device_service", "", "<tt:RTPMulticast>false</tt:RTPMulticast>", "GetCapabilities")
+	each(t, srv, "/onvif/device_service", "<IncludeCapability>true</IncludeCapability>", `RTPMulticast="false"`, "GetServices")
+	each(t, srv, "/onvif/media_service", "<ProfileToken>Profile_1</ProfileToken>", ":18554/live/Profile_1", "GetStreamUri")
+	each(t, srv, "/onvif/media2_service", "<ProfileToken>Profile_1</ProfileToken>", ":18554/live/Profile_1", "GetStreamUri")
+}

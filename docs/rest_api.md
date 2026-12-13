@@ -2,11 +2,18 @@
 
 本ドキュメントは、MockCam の管理用 REST API および WebSocket リアルタイム通信仕様を記載する。機械可読な定義は [`openapi.yaml`](openapi.yaml)（OpenAPI 3.1）にあり、稼働中のインスタンスでは `/openapi.yaml` で配信、`/api/docs`（Scalar）で閲覧できる。
 
-すべての API はデフォルトでポート `8080`（`server.http_port`）で提供される。管理 API は認証を要求しない（ONVIF SOAP と RTSP のみ `server.auth_type` に従う）。
+すべての API はデフォルトでポート `8080`（`server.http_port`）で提供される。`server.auth_type` が `none` でない限り、管理 API・WebSocket・MCP・スナップショットはカメラの認証情報を要求する。
 
 * リクエストボディは JSON（最大 1 MiB）。**未知のフィールドは 400 エラー**になる（設定名のタイプミス検出のため）。
 * エラーは `{"error": "<message>"}` 形式で返る。
 * 許可されないメソッドは `405 Method Not Allowed`。
+
+## 0. 認証
+
+* 管理 API は管理者（`auth_user`、または ONVIF で作成した Administrator）のみ利用できる。ONVIF の Operator / User は `GET /api/snapshot/{token}` だけ利用でき、それ以外は `403`。
+* API / MCP クライアントは HTTP Basic または Digest を送る。ブラウザは `POST /api/login`（`{"user","password"}`）でセッション Cookie `mockcam_session`（12 時間）を受け取る。`POST /api/logout` で破棄。パスワードや認証方式を変えると他のセッションは無効になる。
+* 認証不要なのは `/healthz`、`/login` とその資産のみ。`/api/audio/timesignal` はループバックからは不要。`/onvif/*` は SOAP 側でアクションごとに認証する。
+* `Origin` が別サイトの書き込みリクエストと `/ws` は `403`。同じアドレスから 8 回失敗すると 1 分間 `429`。
 
 ---
 
@@ -41,19 +48,19 @@
 }
 ```
 
-`workers` は FFmpeg ワーカーの状態（`restarts` は自動再起動回数）、`previews` はプロファイルごとに受信した JPEG プレビューフレームの統計。
+`default_password` は `admin1234` のままなら true。`workers` は FFmpeg ワーカーの状態（`restarts` は自動再起動回数、`failing` は起動直後の終了を繰り返している状態、`last_error` はその直前の FFmpeg 出力）、`previews` はプロファイルごとに受信した JPEG プレビューフレームの統計。
 
 ### 1.2 設定の取得・更新
-`GET /api/config` — `settings.json` 全体を返す。
+`GET /api/config` — `settings.json` 全体を返す。ただし `server.auth_pass` は常に空文字。
 
-`PUT /api/config` — `server` セクションのみを更新する（`profiles` / `ptz` は無視）。`config.ValidateServer` によりポート範囲・認証方式・ログレベルが検証され、不正な場合は 400。`log_level` を含めると即座にログレベルが切り替わる。
+`PUT /api/config` — `server` セクションのみを更新する（`profiles` / `ptz` は無視）。`config.ValidateServer` によりポート範囲・認証方式・ログレベルが検証され、不正な場合は 400。`log_level` を含めると即座にログレベルが切り替わる。`auth_pass` が空なら現在のパスワードを維持する。
 
 ```json
-{ "server": { "rtsp_port": 8554, "http_port": 8080, "onvif_port": 3702, "auth_type": "digest", "auth_user": "admin", "auth_pass": "admin1234", "log_level": "INFO", "device_info": { "...": "..." } } }
+{ "server": { "rtsp_port": 8554, "http_port": 8080, "onvif_port": 3702, "auth_type": "digest", "auth_user": "admin", "auth_pass": "", "log_level": "INFO", "device_info": { "...": "..." } } }
 ```
 
 ### 1.3 ファクトリーリセット
-`POST /api/config/reset` — 設定を初期状態に戻し、全プロファイルのワーカーを再起動する。
+`POST /api/config/reset` — プロファイルと PTZ を初期状態に戻し、全ワーカーを再起動する。認証情報は保持する。
 
 ### 1.4 アラーム
 `POST /api/events/alarm` — 動体・改ざんアラームを発生 / 解除する。ONVIF のイベント購読者とメタデータストリームに通知される。
@@ -147,7 +154,12 @@
 ### 3.2 MJPEG ライブプレビュー
 `GET /api/mjpeg/{token}` — `multipart/x-mixed-replace; boundary=frame` で実映像を約 5 fps で配信（エンコーダがフレームを出すたびに即時プッシュ、無変化時は 2 秒ごとに直前フレームを再送）。ブラウザの `<img src>` や VMS の MJPEG カメラ入力で直接利用可能。ライブフレームが無い間は合成プレビューを 5 fps で送る。
 
-### 3.3 時報 PCM ストリーム（内部用）
+### 3.3 再生 URL とメディア一覧
+`GET /api/urls` — プロファイルごとの `rtsp`（認証情報入り）、`snapshot`、`mjpeg`、`onvif_device_service`。ホスト名はリクエストのものを使う。
+
+`GET /api/media` — `{"directory": "/media", "files": ["clip.mp4"]}`。`source_mode: "file"` で指定できるファイル。
+
+### 3.4 時報 PCM ストリーム（内部用）
 `GET /api/audio/timesignal?lang=ja|en` — `audio/l16; rate=48000; channels=1` の無限 PCM ストリーム。`time_signal_ja` / `time_signal_en` モードの FFmpeg ワーカーが音声入力として利用する。
 
 ---

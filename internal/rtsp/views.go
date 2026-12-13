@@ -21,6 +21,7 @@ import (
 type source struct {
 	session *gortsplib.ServerSession
 	desc    *description.Session
+	order   uint64 // announce order of session
 }
 
 // composition describes what one media profile streams.

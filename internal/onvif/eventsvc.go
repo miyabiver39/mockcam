@@ -333,7 +333,7 @@ func (s *Server) eventService(action string, req *node, host, id string, ctx con
 		for _, m := range s.events.Properties() {
 			sub.push(m)
 		}
-		address := fmt.Sprintf("http://%s:%d/onvif/subscription/%s", host, cfg.Server.HTTPPort, sub.id)
+		address := fmt.Sprintf("http://%s:%d/onvif/subscription/%s", host, config.PublicHTTPPort(cfg.Server), sub.id)
 		current, terminate := s.times(ttl)
 		if action == "Subscribe" {
 			go s.subs.deliver(sub)

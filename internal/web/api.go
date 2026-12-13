@@ -29,7 +29,7 @@ type (
 const maxBodyBytes = 1 << 20
 
 var upgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool { return true },
+	CheckOrigin: sameOrigin,
 }
 
 // APIHandler coordinates REST and WebSocket endpoints.
@@ -42,6 +42,9 @@ type APIHandler struct {
 
 	wsMu      sync.Mutex
 	wsClients map[*websocket.Conn]bool
+
+	// onCredentialsChanged is set by Server to refresh the caller's session.
+	onCredentialsChanged func(http.ResponseWriter, *http.Request)
 }
 
 // NewAPIHandler creates a new APIHandler. superv, rtspSrv and frameSrc may
@@ -112,6 +115,8 @@ func (h *APIHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ptz/presets", h.handlePTZPresets)
 	mux.HandleFunc("/api/events/alarm", h.handleAlarm)
 	mux.HandleFunc("/api/clients", h.handleClients)
+	mux.HandleFunc("/api/urls", h.handleURLs)
+	mux.HandleFunc("/api/media", h.handleMedia)
 	mux.HandleFunc("/api/logs", h.handleLogs)
 	mux.HandleFunc("/api/diagnostics/export", h.handleDiagnosticsExport)
 	mux.HandleFunc("/api/licenses", h.handleLicenses)

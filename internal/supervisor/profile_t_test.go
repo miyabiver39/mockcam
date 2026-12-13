@@ -35,7 +35,7 @@ func TestBuildFFmpegArgsOverlay(t *testing.T) {
 	}
 	for _, mode := range []string{"CBR", "VBR"} {
 		prof.Video.BitrateMode = mode
-		args := strings.Join(BuildFFmpegArgsWith(prof, 8554, 8080, PreviewOptions{}, overlay), " ")
+		args := strings.Join(BuildFFmpegArgsWith(prof, 8554, 8080, PreviewOptions{}, View{Overlay: overlay}), " ")
 		for _, want := range []string{"eq=brightness=", "drawtext=textfile=", "/tmp/osd.txt", "expansion=none"} {
 			if !strings.Contains(args, want) {
 				t.Errorf("%s: missing %q in %s", mode, want, args)

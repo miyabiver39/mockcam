@@ -7,7 +7,10 @@ import (
 	"flag"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
+	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -44,11 +47,29 @@ func main() {
 	logger.Infof("mockcam", "Using config file: %s", configPath)
 
 	// 1. Load configuration
+	info, statErr := os.Stat(configPath)
+	firstRun := os.IsNotExist(statErr) || (statErr == nil && info.Size() == 0)
 	cfgMgr, err := config.NewManager(configPath)
 	if err != nil {
 		log.Fatalf("[mockcam] Failed to load configuration: %v", err)
 	}
+	if firstRun {
+		user, password, err := cfgMgr.InitCredentials()
+		if err != nil {
+			log.Fatalf("[mockcam] Failed to set initial credentials: %v", err)
+		}
+		if password != "" {
+			// Deliberately log.Printf only: the dashboard log buffer must not hold it.
+			log.Printf("[mockcam] ============================================================")
+			log.Printf("[mockcam]  First run. Sign in with  user: %s  password: %s", user, password)
+			log.Printf("[mockcam]  Change it in the dashboard. It is stored in %s", configPath)
+			log.Printf("[mockcam] ============================================================")
+		}
+	}
 	cfg := cfgMgr.Get()
+	if cfg.Server.AuthPass == config.FactoryPassword {
+		log.Printf("[mockcam] WARNING: the factory password is in use. Change it before exposing MockCam on a network.")
+	}
 	if err := config.Validate(cfg); err != nil {
 		log.Printf("[mockcam] Warning: configuration has problems (fix them in the Web UI): %v", err)
 	}
@@ -73,7 +94,13 @@ func main() {
 
 	// 4. Initialize Supervisor (FFmpeg workers) with the JPEG preview sink
 	frameStore := frames.NewStore()
-	superv := supervisor.NewSupervisor(cfgMgr, supervisor.WithFrameSink(frameStore))
+	superv := supervisor.NewSupervisor(cfgMgr, supervisor.WithFrameSink(frameStore),
+		supervisor.WithFeatures(ffmpegFeatures()),
+		supervisor.WithView(func() supervisor.View {
+			pan, tilt, zoom, _ := ptzController.GetStatus()
+			return supervisor.View{Enabled: cfgMgr.Get().PTZ.Enabled, Pan: pan, Tilt: tilt, Zoom: zoom}
+		}))
+	ptzController.AddListener(func(_, _, _ float64) { superv.SyncPTZ() })
 	if err := superv.Start(); err != nil {
 		log.Fatalf("[mockcam] Failed to start FFmpeg supervisor: %v", err)
 	}
@@ -141,4 +168,28 @@ func main() {
 	_ = cfgMgr.Save()
 
 	log.Println("[mockcam] MockCam stopped.")
+}
+
+// ffmpegFeatures probes the FFmpeg on PATH, because builds differ between the
+// container image and desktop packages.
+func ffmpegFeatures() supervisor.Features {
+	list := func(what string) string {
+		out, err := exec.Command("ffmpeg", "-hide_banner", what).Output()
+		if err != nil {
+			return ""
+		}
+		return string(out)
+	}
+	encoders := list("-encoders")
+	// Release builds report "ffmpeg version 7.1.1" or "n8.0"; development
+	// snapshots ("N-...") do not match and are assumed to be current.
+	major := 0
+	if m := regexp.MustCompile(`ffmpeg version n?(\d+)\.`).FindStringSubmatch(list("-version")); m != nil {
+		major, _ = strconv.Atoi(m[1])
+	}
+	return supervisor.Features{
+		NoAV1RTP: major > 0 && major < 8,
+		ZScale:   strings.Contains(list("-filters"), " zscale "),
+		AOMAV1:   !strings.Contains(encoders, " libsvtav1 ") && strings.Contains(encoders, " libaom-av1 "),
+	}
 }
