@@ -95,7 +95,7 @@ go build -o mockcam ./cmd/mockcam
 
 ## 🔐 Before exposing it on a LAN
 
-* **Authentication**: the dashboard, REST API, WebSocket, MCP, snapshots, RTSP and ONVIF all use the same user name and password (unless `auth_type` is `none`). Browsers use the sign-in page; API and MCP clients send HTTP Basic / Digest. Only `/healthz` and the sign-in page are public.
+* **Authentication**: the dashboard, REST API, WebSocket, MCP, snapshots, RTSP and ONVIF all use the same user name and password (unless `auth_type` is `none`). Browsers use the sign-in page; API and MCP clients send HTTP Basic / Digest. Only `/healthz` and the sign-in page are public. The dashboard, REST API and MCP are for administrators; ONVIF Operator and User accounts can only fetch snapshots (`/api/snapshot/`).
 * **First password**: a new installation gets the user `admin` and a random password, printed once in the start-up log (`docker compose logs mockcam`). `MOCKCAM_USER` / `MOCKCAM_PASSWORD` set them instead. A `settings.json` from an earlier version keeps its password; the dashboard warns while it is still `admin1234`.
 * **No encryption**: HTTP and RTSP are plain text. Use it on a network you trust and do not expose it to the Internet.
 * **Discovery**: WS-Discovery is multicast and does not leave a Docker bridge network. On Linux use `docker compose -f compose.lan.yml up -d` (host networking). With Docker Desktop, enter the service address in the ONVIF client by hand.

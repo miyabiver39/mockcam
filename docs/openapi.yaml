@@ -4,7 +4,7 @@ info:
   version: 1.6.0
   summary: REST, WebSocket and media endpoints of the MockCam virtual network camera emulator.
   description: |
-    MockCam emulates an ONVIF Profile S network camera for VMS / NVR development and load testing.
+    MockCam emulates an ONVIF Profile T / Profile S network camera for VMS / NVR development and load testing.
     This document describes the **management API** served on the HTTP port (default `8080`).
 
     * Everything requires the camera's credentials unless `server.auth_type` is `none`. API and MCP
