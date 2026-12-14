@@ -1,7 +1,7 @@
 package config
 
 // AppVersion represents the current software release version.
-const AppVersion = "1.6.0"
+const AppVersion = "2.0.0"
 
 // Resolution defines video width and height.
 type Resolution struct {
