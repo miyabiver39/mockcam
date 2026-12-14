@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MockCam Management API
-  version: 1.6.0
+  version: 2.0.0
   summary: REST, WebSocket and media endpoints of the MockCam virtual network camera emulator.
   description: |
     MockCam emulates an ONVIF Profile T / Profile S network camera for VMS / NVR development and load testing.

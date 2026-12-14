@@ -209,7 +209,7 @@ Default configuration generated on first start (main / sub profile):
     "device_info": {
       "manufacturer": "MockCam Standard",
       "model": "MC-Pro-S",
-      "firmware_version": "1.6.0",
+      "firmware_version": "2.0.0",
       "serial_number": "MC2026090001",
       "hardware_id": "v1.0"
     }
