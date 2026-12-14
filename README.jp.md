@@ -404,7 +404,7 @@ net.core.wmem_max = 16777216
 * [OpenAPI 3.1 仕様](docs/openapi.yaml) — `/openapi.yaml` で配信、`/api/docs`（Scalar）で閲覧
 * [REST API & WebSocket 仕様書](docs/rest_api.md)
 * [ONVIF Profile T / S 対応表](docs/onvif_profile_t.md)
-* [ONVIF サービス仕様書](docs/onvif_profile_s.md)
+* [ONVIF サービス仕様書](docs/onvif_services.md)
 * [AI コーディングエージェント向け開発ガイド](AGENTS.md)（Claude Code は `CLAUDE.md`、GitHub Copilot は `.github/copilot-instructions.md` 経由で参照）
 
 ---

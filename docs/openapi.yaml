@@ -20,7 +20,7 @@ info:
     * Errors use the `Error` schema: `{"error": "<message>"}`.
     * `405 Method Not Allowed` is returned for unsupported methods.
 
-    Related documents: [REST API notes (Japanese)](rest_api.md), [ONVIF Profile S](onvif_profile_s.md).
+    Related documents: [REST API notes (Japanese)](rest_api.md), [ONVIF services](onvif_services.md).
   license:
     name: MIT
     identifier: MIT

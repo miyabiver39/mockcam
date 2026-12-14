@@ -1,0 +1,368 @@
+=== AbsoluteMove 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:AbsoluteMoveResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl"/>
+	</s:Body>
+</s:Envelope>
+=== ContinuousMove 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:ContinuousMoveResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl"/>
+	</s:Body>
+</s:Envelope>
+=== GetCompatibleConfigurations 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:GetCompatibleConfigurationsResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl" xmlns:tt="http://www.onvif.org/ver10/schema">
+		<tptz:PTZConfiguration token="PTZConfig_1">
+			<tt:Name>PTZConfig</tt:Name>
+			<tt:UseCount>2</tt:UseCount>
+			<tt:NodeToken>PTZNode_1</tt:NodeToken>
+			<tt:DefaultAbsolutePantTiltPositionSpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace</tt:DefaultAbsolutePantTiltPositionSpace>
+			<tt:DefaultAbsoluteZoomPositionSpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace</tt:DefaultAbsoluteZoomPositionSpace>
+			<tt:DefaultRelativePanTiltTranslationSpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/TranslationGenericSpace</tt:DefaultRelativePanTiltTranslationSpace>
+			<tt:DefaultRelativeZoomTranslationSpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/TranslationGenericSpace</tt:DefaultRelativeZoomTranslationSpace>
+			<tt:DefaultContinuousPanTiltVelocitySpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/VelocityGenericSpace</tt:DefaultContinuousPanTiltVelocitySpace>
+			<tt:DefaultContinuousZoomVelocitySpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/VelocityGenericSpace</tt:DefaultContinuousZoomVelocitySpace>
+			<tt:DefaultPTZSpeed>
+				<tt:PanTilt x="1.0" y="1.0" space="http://www.onvif.org/ver10/tptz/PanTiltSpaces/GenericSpeedSpace"/>
+				<tt:Zoom x="1.0" space="http://www.onvif.org/ver10/tptz/ZoomSpaces/ZoomGenericSpeedSpace"/>
+			</tt:DefaultPTZSpeed>
+			<tt:DefaultPTZTimeout>PT5S</tt:DefaultPTZTimeout>
+			<tt:PanTiltLimits>
+				<tt:Range>
+					<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace</tt:URI>
+					<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+				</tt:Range>
+			</tt:PanTiltLimits>
+			<tt:ZoomLimits>
+				<tt:Range>
+					<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace</tt:URI>
+					<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+				</tt:Range>
+			</tt:ZoomLimits>
+		</tptz:PTZConfiguration></tptz:GetCompatibleConfigurationsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetConfiguration 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:GetConfigurationResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl" xmlns:tt="http://www.onvif.org/ver10/schema">
+		<tptz:PTZConfiguration token="PTZConfig_1">
+			<tt:Name>PTZConfig</tt:Name>
+			<tt:UseCount>2</tt:UseCount>
+			<tt:NodeToken>PTZNode_1</tt:NodeToken>
+			<tt:DefaultAbsolutePantTiltPositionSpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace</tt:DefaultAbsolutePantTiltPositionSpace>
+			<tt:DefaultAbsoluteZoomPositionSpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace</tt:DefaultAbsoluteZoomPositionSpace>
+			<tt:DefaultRelativePanTiltTranslationSpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/TranslationGenericSpace</tt:DefaultRelativePanTiltTranslationSpace>
+			<tt:DefaultRelativeZoomTranslationSpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/TranslationGenericSpace</tt:DefaultRelativeZoomTranslationSpace>
+			<tt:DefaultContinuousPanTiltVelocitySpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/VelocityGenericSpace</tt:DefaultContinuousPanTiltVelocitySpace>
+			<tt:DefaultContinuousZoomVelocitySpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/VelocityGenericSpace</tt:DefaultContinuousZoomVelocitySpace>
+			<tt:DefaultPTZSpeed>
+				<tt:PanTilt x="1.0" y="1.0" space="http://www.onvif.org/ver10/tptz/PanTiltSpaces/GenericSpeedSpace"/>
+				<tt:Zoom x="1.0" space="http://www.onvif.org/ver10/tptz/ZoomSpaces/ZoomGenericSpeedSpace"/>
+			</tt:DefaultPTZSpeed>
+			<tt:DefaultPTZTimeout>PT5S</tt:DefaultPTZTimeout>
+			<tt:PanTiltLimits>
+				<tt:Range>
+					<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace</tt:URI>
+					<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+				</tt:Range>
+			</tt:PanTiltLimits>
+			<tt:ZoomLimits>
+				<tt:Range>
+					<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace</tt:URI>
+					<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+				</tt:Range>
+			</tt:ZoomLimits>
+		</tptz:PTZConfiguration></tptz:GetConfigurationResponse>
+	</s:Body>
+</s:Envelope>
+=== GetConfigurationOptions 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:GetConfigurationOptionsResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl" xmlns:tt="http://www.onvif.org/ver10/schema">
+			<tptz:PTZConfigurationOptions>
+				<tt:Spaces>
+					<tt:AbsolutePanTiltPositionSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+						<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+					</tt:AbsolutePanTiltPositionSpace>
+					<tt:AbsoluteZoomPositionSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:AbsoluteZoomPositionSpace>
+					<tt:RelativePanTiltTranslationSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/TranslationGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+						<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+					</tt:RelativePanTiltTranslationSpace>
+					<tt:RelativeZoomTranslationSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/TranslationGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:RelativeZoomTranslationSpace>
+					<tt:ContinuousPanTiltVelocitySpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/VelocityGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+						<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+					</tt:ContinuousPanTiltVelocitySpace>
+					<tt:ContinuousZoomVelocitySpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/VelocityGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:ContinuousZoomVelocitySpace>
+					<tt:PanTiltSpeedSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/GenericSpeedSpace</tt:URI>
+						<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:PanTiltSpeedSpace>
+					<tt:ZoomSpeedSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/ZoomGenericSpeedSpace</tt:URI>
+						<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:ZoomSpeedSpace>
+				</tt:Spaces>
+				<tt:PTZTimeout>
+					<tt:Min>PT1S</tt:Min>
+					<tt:Max>PT60S</tt:Max>
+				</tt:PTZTimeout>
+			</tptz:PTZConfigurationOptions>
+		</tptz:GetConfigurationOptionsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetConfigurations 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:GetConfigurationsResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl" xmlns:tt="http://www.onvif.org/ver10/schema">
+		<tptz:PTZConfiguration token="PTZConfig_1">
+			<tt:Name>PTZConfig</tt:Name>
+			<tt:UseCount>2</tt:UseCount>
+			<tt:NodeToken>PTZNode_1</tt:NodeToken>
+			<tt:DefaultAbsolutePantTiltPositionSpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace</tt:DefaultAbsolutePantTiltPositionSpace>
+			<tt:DefaultAbsoluteZoomPositionSpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace</tt:DefaultAbsoluteZoomPositionSpace>
+			<tt:DefaultRelativePanTiltTranslationSpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/TranslationGenericSpace</tt:DefaultRelativePanTiltTranslationSpace>
+			<tt:DefaultRelativeZoomTranslationSpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/TranslationGenericSpace</tt:DefaultRelativeZoomTranslationSpace>
+			<tt:DefaultContinuousPanTiltVelocitySpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/VelocityGenericSpace</tt:DefaultContinuousPanTiltVelocitySpace>
+			<tt:DefaultContinuousZoomVelocitySpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/VelocityGenericSpace</tt:DefaultContinuousZoomVelocitySpace>
+			<tt:DefaultPTZSpeed>
+				<tt:PanTilt x="1.0" y="1.0" space="http://www.onvif.org/ver10/tptz/PanTiltSpaces/GenericSpeedSpace"/>
+				<tt:Zoom x="1.0" space="http://www.onvif.org/ver10/tptz/ZoomSpaces/ZoomGenericSpeedSpace"/>
+			</tt:DefaultPTZSpeed>
+			<tt:DefaultPTZTimeout>PT5S</tt:DefaultPTZTimeout>
+			<tt:PanTiltLimits>
+				<tt:Range>
+					<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace</tt:URI>
+					<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+				</tt:Range>
+			</tt:PanTiltLimits>
+			<tt:ZoomLimits>
+				<tt:Range>
+					<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace</tt:URI>
+					<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+				</tt:Range>
+			</tt:ZoomLimits>
+		</tptz:PTZConfiguration></tptz:GetConfigurationsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetNode 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:GetNodeResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl" xmlns:tt="http://www.onvif.org/ver10/schema">
+			<tptz:PTZNode token="PTZNode_1" FixedHomePosition="false">
+				<tt:Name>PTZNode_1</tt:Name>
+				<tt:SupportedPTZSpaces>
+					<tt:AbsolutePanTiltPositionSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+						<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+					</tt:AbsolutePanTiltPositionSpace>
+					<tt:AbsoluteZoomPositionSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:AbsoluteZoomPositionSpace>
+					<tt:RelativePanTiltTranslationSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/TranslationGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+						<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+					</tt:RelativePanTiltTranslationSpace>
+					<tt:RelativeZoomTranslationSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/TranslationGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:RelativeZoomTranslationSpace>
+					<tt:ContinuousPanTiltVelocitySpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/VelocityGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+						<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+					</tt:ContinuousPanTiltVelocitySpace>
+					<tt:ContinuousZoomVelocitySpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/VelocityGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:ContinuousZoomVelocitySpace>
+					<tt:PanTiltSpeedSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/GenericSpeedSpace</tt:URI>
+						<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:PanTiltSpeedSpace>
+					<tt:ZoomSpeedSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/ZoomGenericSpeedSpace</tt:URI>
+						<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:ZoomSpeedSpace>
+				</tt:SupportedPTZSpaces>
+				<tt:MaximumNumberOfPresets>32</tt:MaximumNumberOfPresets>
+				<tt:HomeSupported>true</tt:HomeSupported>
+			</tptz:PTZNode>
+		</tptz:GetNodeResponse>
+	</s:Body>
+</s:Envelope>
+=== GetNodes 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:GetNodesResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl" xmlns:tt="http://www.onvif.org/ver10/schema">
+			<tptz:PTZNode token="PTZNode_1" FixedHomePosition="false">
+				<tt:Name>PTZNode_1</tt:Name>
+				<tt:SupportedPTZSpaces>
+					<tt:AbsolutePanTiltPositionSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+						<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+					</tt:AbsolutePanTiltPositionSpace>
+					<tt:AbsoluteZoomPositionSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:AbsoluteZoomPositionSpace>
+					<tt:RelativePanTiltTranslationSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/TranslationGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+						<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+					</tt:RelativePanTiltTranslationSpace>
+					<tt:RelativeZoomTranslationSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/TranslationGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:RelativeZoomTranslationSpace>
+					<tt:ContinuousPanTiltVelocitySpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/VelocityGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+						<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+					</tt:ContinuousPanTiltVelocitySpace>
+					<tt:ContinuousZoomVelocitySpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/VelocityGenericSpace</tt:URI>
+						<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:ContinuousZoomVelocitySpace>
+					<tt:PanTiltSpeedSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/GenericSpeedSpace</tt:URI>
+						<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:PanTiltSpeedSpace>
+					<tt:ZoomSpeedSpace>
+						<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/ZoomGenericSpeedSpace</tt:URI>
+						<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					</tt:ZoomSpeedSpace>
+				</tt:SupportedPTZSpaces>
+				<tt:MaximumNumberOfPresets>32</tt:MaximumNumberOfPresets>
+				<tt:HomeSupported>true</tt:HomeSupported>
+			</tptz:PTZNode>
+		</tptz:GetNodesResponse>
+	</s:Body>
+</s:Envelope>
+=== GetPresets 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:GetPresetsResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl" xmlns:tt="http://www.onvif.org/ver10/schema">
+			<tptz:Preset token="gate">
+				<tt:Name>gate</tt:Name>
+				<tt:PTZPosition><tt:PanTilt x="0.5000" y="0.2500" space="http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace"/><tt:Zoom x="0.1000" space="http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace"/></tt:PTZPosition>
+			</tptz:Preset>
+		</tptz:GetPresetsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetServiceCapabilities 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:GetServiceCapabilitiesResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl">
+			<tptz:Capabilities EFlip="false" Reverse="false" GetCompatibleConfigurations="true" MoveStatus="true" StatusPosition="true"/>
+		</tptz:GetServiceCapabilitiesResponse>
+	</s:Body>
+</s:Envelope>
+=== GetStatus 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:GetStatusResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl" xmlns:tt="http://www.onvif.org/ver10/schema">
+			<tptz:PTZStatus>
+				<tt:Position><tt:PanTilt x="0.0000" y="0.0000" space="http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace"/><tt:Zoom x="0.0000" space="http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace"/></tt:Position>
+				<tt:MoveStatus>
+					<tt:PanTilt>IDLE</tt:PanTilt>
+					<tt:Zoom>IDLE</tt:Zoom>
+				</tt:MoveStatus>
+				<tt:UtcTime>TIME</tt:UtcTime>
+			</tptz:PTZStatus>
+		</tptz:GetStatusResponse>
+	</s:Body>
+</s:Envelope>
+=== GotoHomePosition 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:GotoHomePositionResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl"/>
+	</s:Body>
+</s:Envelope>
+=== GotoPreset 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:GotoPresetResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl"/>
+	</s:Body>
+</s:Envelope>
+=== RelativeMove 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:RelativeMoveResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl"/>
+	</s:Body>
+</s:Envelope>
+=== RemovePreset 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:RemovePresetResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl"/>
+	</s:Body>
+</s:Envelope>
+=== SetConfiguration 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:SetConfigurationResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl"/>
+	</s:Body>
+</s:Envelope>
+=== SetHomePosition 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:SetHomePositionResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl"/>
+	</s:Body>
+</s:Envelope>
+=== SetPreset 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:SetPresetResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl">
+			<tptz:PresetToken>door</tptz:PresetToken>
+		</tptz:SetPresetResponse>
+	</s:Body>
+</s:Envelope>
+=== Stop 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tptz:StopResponse xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl"/>
+	</s:Body>
+</s:Envelope>

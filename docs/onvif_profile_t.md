@@ -21,7 +21,7 @@ Profile T (v1.0) と Profile S (v1.3) の必須機能、および MockCam が備
 | 機能 | S | T | 対応内容 |
 |---|:-:|:-:|---|
 | 認証 | ✔ | ✔ | WS-UsernameToken、HTTP Digest、RTSP Digest（HTTP トンネル含む） |
-| 認証不要の操作 | ✔ | ✔ | ONVIF Core で PRE_AUTH に区分される操作（[サービス仕様書](onvif_profile_s.md) §2.2） |
+| 認証不要の操作 | ✔ | ✔ | ONVIF Core で PRE_AUTH に区分される操作（[サービス仕様書](onvif_services.md) §2.2） |
 | ユーザー管理 | ✔ | ✔ | `GetUsers` / `CreateUsers` / `SetUser` / `DeleteUsers`。権限は Administrator / Operator / User |
 | ケイパビリティ | ✔ | ✔ | `GetCapabilities`、`GetServices`、各 `GetServiceCapabilities`、`GetWsdlUrl` |
 | Discovery | ✔ | ✔ | Probe / Resolve / Hello / Bye、探索モード、スコープの取得・設定（`Profile/Streaming`、`Profile/T`） |

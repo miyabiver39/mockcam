@@ -1,0 +1,49 @@
+=== GetAudioOutputs 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tmd:GetAudioOutputsResponse xmlns:tmd="http://www.onvif.org/ver10/deviceIO/wsdl"></tmd:GetAudioOutputsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetAudioSources 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tmd:GetAudioSourcesResponse xmlns:tmd="http://www.onvif.org/ver10/deviceIO/wsdl"><tmd:Token>AudioSource_1</tmd:Token></tmd:GetAudioSourcesResponse>
+	</s:Body>
+</s:Envelope>
+=== GetDigitalInputs 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tmd:GetDigitalInputsResponse xmlns:tmd="http://www.onvif.org/ver10/deviceIO/wsdl"></tmd:GetDigitalInputsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetRelayOutputs 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tmd:GetRelayOutputsResponse xmlns:tmd="http://www.onvif.org/ver10/deviceIO/wsdl"></tmd:GetRelayOutputsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetServiceCapabilities 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tmd:GetServiceCapabilitiesResponse xmlns:tmd="http://www.onvif.org/ver10/deviceIO/wsdl"><tmd:Capabilities VideoSources="1" VideoOutputs="0" AudioSources="1" AudioOutputs="0" RelayOutputs="0" DigitalInputs="0" SerialPorts="0"/></tmd:GetServiceCapabilitiesResponse>
+	</s:Body>
+</s:Envelope>
+=== GetVideoOutputs 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tmd:GetVideoOutputsResponse xmlns:tmd="http://www.onvif.org/ver10/deviceIO/wsdl"></tmd:GetVideoOutputsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetVideoSources 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tmd:GetVideoSourcesResponse xmlns:tmd="http://www.onvif.org/ver10/deviceIO/wsdl"><tmd:Token>VideoSource_1</tmd:Token></tmd:GetVideoSourcesResponse>
+	</s:Body>
+</s:Envelope>

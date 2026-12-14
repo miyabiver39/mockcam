@@ -1,0 +1,296 @@
+=== AddConfiguration 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:AddConfigurationResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:AddConfigurationResponse>
+	</s:Body>
+</s:Envelope>
+=== CreateOSD 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:CreateOSDResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:OSDToken>OSD_2</tr2:OSDToken></tr2:CreateOSDResponse>
+	</s:Body>
+</s:Envelope>
+=== CreateProfile 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:CreateProfileResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Token>ONVIFProfile_1</tr2:Token></tr2:CreateProfileResponse>
+	</s:Body>
+</s:Envelope>
+=== DeleteOSD 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:DeleteOSDResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:DeleteOSDResponse>
+	</s:Body>
+</s:Envelope>
+=== DeleteProfile 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:DeleteProfileResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:DeleteProfileResponse>
+	</s:Body>
+</s:Envelope>
+=== GetAudioDecoderConfigurations 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetAudioDecoderConfigurationsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:GetAudioDecoderConfigurationsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetAudioEncoderConfigurationOptions 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetAudioEncoderConfigurationOptionsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Options><tt:Encoding>PCMU</tt:Encoding><tt:BitrateList><tt:Items>64</tt:Items></tt:BitrateList><tt:SampleRateList><tt:Items>8</tt:Items></tt:SampleRateList></tr2:Options><tr2:Options><tt:Encoding>PCMA</tt:Encoding><tt:BitrateList><tt:Items>64</tt:Items></tt:BitrateList><tt:SampleRateList><tt:Items>8</tt:Items></tt:SampleRateList></tr2:Options><tr2:Options><tt:Encoding>G726</tt:Encoding><tt:BitrateList><tt:Items>32</tt:Items></tt:BitrateList><tt:SampleRateList><tt:Items>8</tt:Items></tt:SampleRateList></tr2:Options><tr2:Options><tt:Encoding>MP4A-LATM</tt:Encoding><tt:BitrateList><tt:Items>32</tt:Items><tt:Items>64</tt:Items><tt:Items>96</tt:Items><tt:Items>128</tt:Items><tt:Items>192</tt:Items></tt:BitrateList><tt:SampleRateList><tt:Items>16</tt:Items><tt:Items>32</tt:Items><tt:Items>44</tt:Items><tt:Items>48</tt:Items></tt:SampleRateList></tr2:Options></tr2:GetAudioEncoderConfigurationOptionsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetAudioEncoderConfigurations 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetAudioEncoderConfigurationsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Configurations token="AEC_Profile_1"><tt:Name>AudioEncoderConfig_Profile_1</tt:Name><tt:UseCount>1</tt:UseCount><tt:Encoding>MP4A-LATM</tt:Encoding><tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>239.0.65.82</tt:IPv4Address></tt:Address><tt:Port>40162</tt:Port><tt:TTL>1</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast><tt:Bitrate>128</tt:Bitrate><tt:SampleRate>44</tt:SampleRate></tr2:Configurations><tr2:Configurations token="AEC_Profile_2"><tt:Name>AudioEncoderConfig_Profile_2</tt:Name><tt:UseCount>1</tt:UseCount><tt:Encoding>MP4A-LATM</tt:Encoding><tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>239.0.65.83</tt:IPv4Address></tt:Address><tt:Port>40164</tt:Port><tt:TTL>1</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast><tt:Bitrate>64</tt:Bitrate><tt:SampleRate>44</tt:SampleRate></tr2:Configurations></tr2:GetAudioEncoderConfigurationsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetAudioOutputConfigurations 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetAudioOutputConfigurationsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:GetAudioOutputConfigurationsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetAudioSourceConfigurationOptions 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetAudioSourceConfigurationOptionsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Options><tt:InputTokensAvailable>AudioSource_1</tt:InputTokensAvailable></tr2:Options></tr2:GetAudioSourceConfigurationOptionsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetAudioSourceConfigurations 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetAudioSourceConfigurationsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Configurations token="ASC_Profile_1"><tt:Name>AudioSourceConfig_Profile_1</tt:Name><tt:UseCount>1</tt:UseCount><tt:SourceToken>AudioSource_1</tt:SourceToken></tr2:Configurations><tr2:Configurations token="ASC_Profile_2"><tt:Name>AudioSourceConfig_Profile_2</tt:Name><tt:UseCount>1</tt:UseCount><tt:SourceToken>AudioSource_1</tt:SourceToken></tr2:Configurations></tr2:GetAudioSourceConfigurationsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetMetadataConfigurationOptions 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetMetadataConfigurationOptionsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Options><tt:PTZStatusFilterOptions><tt:PanTiltStatusSupported>true</tt:PanTiltStatusSupported><tt:ZoomStatusSupported>true</tt:ZoomStatusSupported><tt:PanTiltPositionSupported>true</tt:PanTiltPositionSupported><tt:ZoomPositionSupported>true</tt:ZoomPositionSupported></tt:PTZStatusFilterOptions></tr2:Options></tr2:GetMetadataConfigurationOptionsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetMetadataConfigurations 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetMetadataConfigurationsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Configurations token="MetadataConfig_1"><tt:Name>MetadataConfig</tt:Name><tt:UseCount>0</tt:UseCount><tt:PTZStatus><tt:Status>true</tt:Status><tt:Position>true</tt:Position></tt:PTZStatus><tt:Events/><tt:Analytics>false</tt:Analytics><tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>239.0.65.244</tt:IPv4Address></tt:Address><tt:Port>40486</tt:Port><tt:TTL>1</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast><tt:SessionTimeout>PT60S</tt:SessionTimeout></tr2:Configurations></tr2:GetMetadataConfigurationsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetOSDOptions 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetOSDOptionsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:OSDOptions><tt:MaximumNumberOfOSDs Total="8" PlainText="8" Date="8" Time="8" DateAndTime="8"/><tt:Type>Text</tt:Type><tt:PositionOption>UpperLeft</tt:PositionOption><tt:PositionOption>UpperRight</tt:PositionOption><tt:PositionOption>LowerLeft</tt:PositionOption><tt:PositionOption>LowerRight</tt:PositionOption><tt:PositionOption>Custom</tt:PositionOption><tt:TextOption><tt:Type>Plain</tt:Type><tt:Type>Date</tt:Type><tt:Type>Time</tt:Type><tt:Type>DateAndTime</tt:Type><tt:FontSizeRange><tt:Min>8</tt:Min><tt:Max>96</tt:Max></tt:FontSizeRange><tt:DateFormat>yyyy-MM-dd</tt:DateFormat><tt:TimeFormat>HH:mm:ss</tt:TimeFormat></tt:TextOption></tr2:OSDOptions></tr2:GetOSDOptionsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetOSDs 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetOSDsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:OSDs token="OSD_1"><tt:VideoSourceConfigurationToken>VSC_Profile_1</tt:VideoSourceConfigurationToken><tt:Type>Text</tt:Type><tt:Position><tt:Type>UpperLeft</tt:Type></tt:Position><tt:TextString><tt:Type>Plain</tt:Type><tt:PlainText>seeded</tt:PlainText></tt:TextString></tr2:OSDs></tr2:GetOSDsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetProfiles 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetProfilesResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Profiles token="Profile_1" fixed="true"><tr2:Name>MainStream-CBR-1080p</tr2:Name><tr2:Configurations><tr2:VideoSource token="VSC_Profile_1"><tt:Name>VideoSourceConfig_Profile_1</tt:Name><tt:UseCount>2</tt:UseCount><tt:SourceToken>VideoSource_1</tt:SourceToken><tt:Bounds x="0" y="0" width="1920" height="1080"/></tr2:VideoSource><tr2:AudioSource token="ASC_Profile_1"><tt:Name>AudioSourceConfig_Profile_1</tt:Name><tt:UseCount>1</tt:UseCount><tt:SourceToken>AudioSource_1</tt:SourceToken></tr2:AudioSource><tr2:VideoEncoder token="VEC_Profile_1" GovLength="30" Profile="Baseline"><tt:Name>VideoEncoderConfig_Profile_1</tt:Name><tt:UseCount>1</tt:UseCount><tt:Encoding>H264</tt:Encoding><tt:Resolution><tt:Width>1920</tt:Width><tt:Height>1080</tt:Height></tt:Resolution><tt:RateControl ConstantBitRate="true"><tt:FrameRateLimit>30</tt:FrameRateLimit><tt:BitrateLimit>4000</tt:BitrateLimit></tt:RateControl><tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>239.0.65.63</tt:IPv4Address></tt:Address><tt:Port>40124</tt:Port><tt:TTL>1</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast><tt:Quality>5.0</tt:Quality></tr2:VideoEncoder><tr2:AudioEncoder token="AEC_Profile_1"><tt:Name>AudioEncoderConfig_Profile_1</tt:Name><tt:UseCount>1</tt:UseCount><tt:Encoding>MP4A-LATM</tt:Encoding><tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>239.0.65.82</tt:IPv4Address></tt:Address><tt:Port>40162</tt:Port><tt:TTL>1</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast><tt:Bitrate>128</tt:Bitrate><tt:SampleRate>44</tt:SampleRate></tr2:AudioEncoder>
+		<tr2:PTZ token="PTZConfig_1">
+			<tt:Name>PTZConfig</tt:Name>
+			<tt:UseCount>2</tt:UseCount>
+			<tt:NodeToken>PTZNode_1</tt:NodeToken>
+			<tt:DefaultAbsolutePantTiltPositionSpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace</tt:DefaultAbsolutePantTiltPositionSpace>
+			<tt:DefaultAbsoluteZoomPositionSpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace</tt:DefaultAbsoluteZoomPositionSpace>
+			<tt:DefaultRelativePanTiltTranslationSpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/TranslationGenericSpace</tt:DefaultRelativePanTiltTranslationSpace>
+			<tt:DefaultRelativeZoomTranslationSpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/TranslationGenericSpace</tt:DefaultRelativeZoomTranslationSpace>
+			<tt:DefaultContinuousPanTiltVelocitySpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/VelocityGenericSpace</tt:DefaultContinuousPanTiltVelocitySpace>
+			<tt:DefaultContinuousZoomVelocitySpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/VelocityGenericSpace</tt:DefaultContinuousZoomVelocitySpace>
+			<tt:DefaultPTZSpeed>
+				<tt:PanTilt x="1.0" y="1.0" space="http://www.onvif.org/ver10/tptz/PanTiltSpaces/GenericSpeedSpace"/>
+				<tt:Zoom x="1.0" space="http://www.onvif.org/ver10/tptz/ZoomSpaces/ZoomGenericSpeedSpace"/>
+			</tt:DefaultPTZSpeed>
+			<tt:DefaultPTZTimeout>PT5S</tt:DefaultPTZTimeout>
+			<tt:PanTiltLimits>
+				<tt:Range>
+					<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace</tt:URI>
+					<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+				</tt:Range>
+			</tt:PanTiltLimits>
+			<tt:ZoomLimits>
+				<tt:Range>
+					<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace</tt:URI>
+					<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+				</tt:Range>
+			</tt:ZoomLimits>
+		</tr2:PTZ></tr2:Configurations></tr2:Profiles><tr2:Profiles token="Profile_2" fixed="true"><tr2:Name>SubStream-VBR-720p</tr2:Name><tr2:Configurations><tr2:VideoSource token="VSC_Profile_2"><tt:Name>VideoSourceConfig_Profile_2</tt:Name><tt:UseCount>1</tt:UseCount><tt:SourceToken>VideoSource_1</tt:SourceToken><tt:Bounds x="0" y="0" width="1280" height="720"/></tr2:VideoSource><tr2:AudioSource token="ASC_Profile_2"><tt:Name>AudioSourceConfig_Profile_2</tt:Name><tt:UseCount>1</tt:UseCount><tt:SourceToken>AudioSource_1</tt:SourceToken></tr2:AudioSource><tr2:VideoEncoder token="VEC_Profile_2" GovLength="30" Profile="Baseline"><tt:Name>VideoEncoderConfig_Profile_2</tt:Name><tt:UseCount>1</tt:UseCount><tt:Encoding>H264</tt:Encoding><tt:Resolution><tt:Width>1280</tt:Width><tt:Height>720</tt:Height></tt:Resolution><tt:RateControl ConstantBitRate="false"><tt:FrameRateLimit>15</tt:FrameRateLimit><tt:BitrateLimit>1000</tt:BitrateLimit></tt:RateControl><tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>239.0.65.64</tt:IPv4Address></tt:Address><tt:Port>40126</tt:Port><tt:TTL>1</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast><tt:Quality>3.0</tt:Quality></tr2:VideoEncoder><tr2:AudioEncoder token="AEC_Profile_2"><tt:Name>AudioEncoderConfig_Profile_2</tt:Name><tt:UseCount>1</tt:UseCount><tt:Encoding>MP4A-LATM</tt:Encoding><tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>239.0.65.83</tt:IPv4Address></tt:Address><tt:Port>40164</tt:Port><tt:TTL>1</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast><tt:Bitrate>64</tt:Bitrate><tt:SampleRate>44</tt:SampleRate></tr2:AudioEncoder>
+		<tr2:PTZ token="PTZConfig_1">
+			<tt:Name>PTZConfig</tt:Name>
+			<tt:UseCount>2</tt:UseCount>
+			<tt:NodeToken>PTZNode_1</tt:NodeToken>
+			<tt:DefaultAbsolutePantTiltPositionSpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace</tt:DefaultAbsolutePantTiltPositionSpace>
+			<tt:DefaultAbsoluteZoomPositionSpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace</tt:DefaultAbsoluteZoomPositionSpace>
+			<tt:DefaultRelativePanTiltTranslationSpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/TranslationGenericSpace</tt:DefaultRelativePanTiltTranslationSpace>
+			<tt:DefaultRelativeZoomTranslationSpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/TranslationGenericSpace</tt:DefaultRelativeZoomTranslationSpace>
+			<tt:DefaultContinuousPanTiltVelocitySpace>http://www.onvif.org/ver10/tptz/PanTiltSpaces/VelocityGenericSpace</tt:DefaultContinuousPanTiltVelocitySpace>
+			<tt:DefaultContinuousZoomVelocitySpace>http://www.onvif.org/ver10/tptz/ZoomSpaces/VelocityGenericSpace</tt:DefaultContinuousZoomVelocitySpace>
+			<tt:DefaultPTZSpeed>
+				<tt:PanTilt x="1.0" y="1.0" space="http://www.onvif.org/ver10/tptz/PanTiltSpaces/GenericSpeedSpace"/>
+				<tt:Zoom x="1.0" space="http://www.onvif.org/ver10/tptz/ZoomSpaces/ZoomGenericSpeedSpace"/>
+			</tt:DefaultPTZSpeed>
+			<tt:DefaultPTZTimeout>PT5S</tt:DefaultPTZTimeout>
+			<tt:PanTiltLimits>
+				<tt:Range>
+					<tt:URI>http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace</tt:URI>
+					<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+					<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>
+				</tt:Range>
+			</tt:PanTiltLimits>
+			<tt:ZoomLimits>
+				<tt:Range>
+					<tt:URI>http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace</tt:URI>
+					<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>
+				</tt:Range>
+			</tt:ZoomLimits>
+		</tr2:PTZ></tr2:Configurations></tr2:Profiles><tr2:Profiles token="client" fixed="false"><tr2:Name>client</tr2:Name><tr2:Configurations><tr2:VideoSource token="VSC_Profile_1"><tt:Name>VideoSourceConfig_Profile_1</tt:Name><tt:UseCount>2</tt:UseCount><tt:SourceToken>VideoSource_1</tt:SourceToken><tt:Bounds x="0" y="0" width="1920" height="1080"/></tr2:VideoSource></tr2:Configurations></tr2:Profiles></tr2:GetProfilesResponse>
+	</s:Body>
+</s:Envelope>
+=== GetServiceCapabilities 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetServiceCapabilitiesResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Capabilities SnapshotUri="true" Rotation="false" VideoSourceMode="false" OSD="true" Mask="false"><tr2:ProfileCapabilities MaximumNumberOfProfiles="32" ConfigurationsSupported="VideoSource VideoEncoder AudioSource AudioEncoder Metadata PTZ"/><tr2:StreamingCapabilities RTSPStreaming="true" RTPMulticast="true" RTP_RTSP_TCP="true" NonAggregateControl="false" AutoStartMulticast="false"/></tr2:Capabilities></tr2:GetServiceCapabilitiesResponse>
+	</s:Body>
+</s:Envelope>
+=== GetSnapshotUri 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetSnapshotUriResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Uri>http://camera.local:8080/api/snapshot/Profile_1</tr2:Uri></tr2:GetSnapshotUriResponse>
+	</s:Body>
+</s:Envelope>
+=== GetStreamUri 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetStreamUriResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Uri>rtsp://camera.local:8554/live/Profile_1</tr2:Uri></tr2:GetStreamUriResponse>
+	</s:Body>
+</s:Envelope>
+=== GetVideoEncoderConfigurationOptions 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetVideoEncoderConfigurationOptionsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Options FrameRatesSupported="60 30 25 20 15 10 5 1" ConstantBitRateSupported="true"><tt:Encoding>JPEG</tt:Encoding><tt:QualityRange><tt:Min>0</tt:Min><tt:Max>100</tt:Max></tt:QualityRange><tt:ResolutionsAvailable><tt:Width>320</tt:Width><tt:Height>240</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>640</tt:Width><tt:Height>360</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>640</tt:Width><tt:Height>480</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>1280</tt:Width><tt:Height>720</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>1920</tt:Width><tt:Height>1080</tt:Height></tt:ResolutionsAvailable><tt:BitrateRange><tt:Min>64</tt:Min><tt:Max>100000</tt:Max></tt:BitrateRange></tr2:Options><tr2:Options FrameRatesSupported="60 30 25 20 15 10 5 1" ConstantBitRateSupported="true" GovLengthRange="1 300" ProfilesSupported="Baseline"><tt:Encoding>H264</tt:Encoding><tt:QualityRange><tt:Min>0</tt:Min><tt:Max>100</tt:Max></tt:QualityRange><tt:ResolutionsAvailable><tt:Width>320</tt:Width><tt:Height>240</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>640</tt:Width><tt:Height>360</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>640</tt:Width><tt:Height>480</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>1280</tt:Width><tt:Height>720</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>1920</tt:Width><tt:Height>1080</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>2560</tt:Width><tt:Height>1440</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>3840</tt:Width><tt:Height>2160</tt:Height></tt:ResolutionsAvailable><tt:BitrateRange><tt:Min>64</tt:Min><tt:Max>100000</tt:Max></tt:BitrateRange></tr2:Options><tr2:Options FrameRatesSupported="60 30 25 20 15 10 5 1" ConstantBitRateSupported="true" GovLengthRange="1 300" ProfilesSupported="Main"><tt:Encoding>H265</tt:Encoding><tt:QualityRange><tt:Min>0</tt:Min><tt:Max>100</tt:Max></tt:QualityRange><tt:ResolutionsAvailable><tt:Width>320</tt:Width><tt:Height>240</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>640</tt:Width><tt:Height>360</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>640</tt:Width><tt:Height>480</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>1280</tt:Width><tt:Height>720</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>1920</tt:Width><tt:Height>1080</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>2560</tt:Width><tt:Height>1440</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>3840</tt:Width><tt:Height>2160</tt:Height></tt:ResolutionsAvailable><tt:BitrateRange><tt:Min>64</tt:Min><tt:Max>100000</tt:Max></tt:BitrateRange></tr2:Options></tr2:GetVideoEncoderConfigurationOptionsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetVideoEncoderConfigurations 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetVideoEncoderConfigurationsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Configurations token="VEC_Profile_1" GovLength="30" Profile="Baseline"><tt:Name>VideoEncoderConfig_Profile_1</tt:Name><tt:UseCount>1</tt:UseCount><tt:Encoding>H264</tt:Encoding><tt:Resolution><tt:Width>1920</tt:Width><tt:Height>1080</tt:Height></tt:Resolution><tt:RateControl ConstantBitRate="true"><tt:FrameRateLimit>30</tt:FrameRateLimit><tt:BitrateLimit>4000</tt:BitrateLimit></tt:RateControl><tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>239.0.65.63</tt:IPv4Address></tt:Address><tt:Port>40124</tt:Port><tt:TTL>1</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast><tt:Quality>5.0</tt:Quality></tr2:Configurations><tr2:Configurations token="VEC_Profile_2" GovLength="30" Profile="Baseline"><tt:Name>VideoEncoderConfig_Profile_2</tt:Name><tt:UseCount>1</tt:UseCount><tt:Encoding>H264</tt:Encoding><tt:Resolution><tt:Width>1280</tt:Width><tt:Height>720</tt:Height></tt:Resolution><tt:RateControl ConstantBitRate="false"><tt:FrameRateLimit>15</tt:FrameRateLimit><tt:BitrateLimit>1000</tt:BitrateLimit></tt:RateControl><tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>239.0.65.64</tt:IPv4Address></tt:Address><tt:Port>40126</tt:Port><tt:TTL>1</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast><tt:Quality>3.0</tt:Quality></tr2:Configurations></tr2:GetVideoEncoderConfigurationsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetVideoEncoderInstances 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetVideoEncoderInstancesResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Info><tr2:Codec><tr2:Encoding>H264</tr2:Encoding><tr2:Number>2</tr2:Number></tr2:Codec><tr2:Total>2</tr2:Total></tr2:Info></tr2:GetVideoEncoderInstancesResponse>
+	</s:Body>
+</s:Envelope>
+=== GetVideoSourceConfigurationOptions 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetVideoSourceConfigurationOptionsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Options MaximumNumberOfProfiles="32"><tt:BoundsRange><tt:XRange><tt:Min>0</tt:Min><tt:Max>0</tt:Max></tt:XRange><tt:YRange><tt:Min>0</tt:Min><tt:Max>0</tt:Max></tt:YRange><tt:WidthRange><tt:Min>1920</tt:Min><tt:Max>1920</tt:Max></tt:WidthRange><tt:HeightRange><tt:Min>1080</tt:Min><tt:Max>1080</tt:Max></tt:HeightRange></tt:BoundsRange><tt:VideoSourceTokensAvailable>VideoSource_1</tt:VideoSourceTokensAvailable></tr2:Options></tr2:GetVideoSourceConfigurationOptionsResponse>
+	</s:Body>
+</s:Envelope>
+=== GetVideoSourceConfigurations 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:GetVideoSourceConfigurationsResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"><tr2:Configurations token="VSC_Profile_1"><tt:Name>VideoSourceConfig_Profile_1</tt:Name><tt:UseCount>2</tt:UseCount><tt:SourceToken>VideoSource_1</tt:SourceToken><tt:Bounds x="0" y="0" width="1920" height="1080"/></tr2:Configurations><tr2:Configurations token="VSC_Profile_2"><tt:Name>VideoSourceConfig_Profile_2</tt:Name><tt:UseCount>1</tt:UseCount><tt:SourceToken>VideoSource_1</tt:SourceToken><tt:Bounds x="0" y="0" width="1280" height="720"/></tr2:Configurations></tr2:GetVideoSourceConfigurationsResponse>
+	</s:Body>
+</s:Envelope>
+=== RemoveConfiguration 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:RemoveConfigurationResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:RemoveConfigurationResponse>
+	</s:Body>
+</s:Envelope>
+=== SetAudioEncoderConfiguration 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:SetAudioEncoderConfigurationResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:SetAudioEncoderConfigurationResponse>
+	</s:Body>
+</s:Envelope>
+=== SetAudioSourceConfiguration 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:SetAudioSourceConfigurationResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:SetAudioSourceConfigurationResponse>
+	</s:Body>
+</s:Envelope>
+=== SetMetadataConfiguration 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:SetMetadataConfigurationResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:SetMetadataConfigurationResponse>
+	</s:Body>
+</s:Envelope>
+=== SetOSD 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:SetOSDResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:SetOSDResponse>
+	</s:Body>
+</s:Envelope>
+=== SetSynchronizationPoint 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:SetSynchronizationPointResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:SetSynchronizationPointResponse>
+	</s:Body>
+</s:Envelope>
+=== SetVideoEncoderConfiguration 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:SetVideoEncoderConfigurationResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:SetVideoEncoderConfigurationResponse>
+	</s:Body>
+</s:Envelope>
+=== SetVideoSourceConfiguration 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:SetVideoSourceConfigurationResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:SetVideoSourceConfigurationResponse>
+	</s:Body>
+</s:Envelope>
+=== StartMulticastStreaming 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:StartMulticastStreamingResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:StartMulticastStreamingResponse>
+	</s:Body>
+</s:Envelope>
+=== StopMulticastStreaming 200
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema">
+	<s:Body>
+		<tr2:StopMulticastStreamingResponse xmlns:tr2="http://www.onvif.org/ver20/media/wsdl"></tr2:StopMulticastStreamingResponse>
+	</s:Body>
+</s:Envelope>

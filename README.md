@@ -389,7 +389,7 @@ net.core.wmem_max = 16777216
 * [OpenAPI 3.1 specification](docs/openapi.yaml) — served at `/openapi.yaml`, browse it at `/api/docs` (Scalar)
 * [REST API & WebSocket notes (Japanese)](docs/rest_api.md)
 * [ONVIF Profile T / S support matrix (Japanese)](docs/onvif_profile_t.md)
-* [ONVIF service details (Japanese)](docs/onvif_profile_s.md)
+* [ONVIF service details (Japanese)](docs/onvif_services.md)
 * [Guide for AI coding agents](AGENTS.md) (Claude Code reads `CLAUDE.md`, GitHub Copilot reads `.github/copilot-instructions.md`)
 
 ---
