@@ -39,7 +39,7 @@ internal/
 docs/                      openapi.yaml（埋め込まれ /openapi.yaml で配信）、REST API 仕様・ONVIF サービス仕様・Profile T / S 対応表（日本語）
 test/conformance/          起動中の MockCam を外側から確認する Python スクリプト（使い捨てコンテナ向け、CI では実行しない）
 .agents/skills/            ワークスペーススキル（リリース手順、FFmpeg パイプライン、Web UI i18n）
-.github/workflows/ci.yml   gofmt → go vet → go mod tidy → govulncheck → staticcheck（当面は失敗にしない） → go test -race → Docker multi-arch ビルド & ghcr.io push
+.github/workflows/ci.yml   gofmt → go vet → go mod tidy → govulncheck → staticcheck → go test -race → Docker multi-arch ビルド & ghcr.io push
 Dockerfile / compose.yml   alpine 3.23 + ffmpeg + Open JTalk + espeak-ng ランタイム
 ```
 

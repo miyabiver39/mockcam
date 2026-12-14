@@ -132,10 +132,20 @@ func TestRenderTonesMixesAndClamps(t *testing.T) {
 		buf[i] = 32000
 	}
 	RenderTones(buf, 0*testRate+testRate*100/1000, testRate) // inside the mark sustain
+	// The tone is added to a signal near full scale: peaks must saturate
+	// instead of wrapping around, and the troughs stay within one tone
+	// amplitude of the original level.
+	lowest := 32000 - int(math.Ceil(markAmplitude*32767))
+	clamped, lowered := false, false
 	for i, v := range buf {
-		if v < -32768 || v > 32767 {
-			t.Fatalf("sample %d out of range: %d", i, v)
+		if int(v) < lowest {
+			t.Fatalf("sample %d wrapped around: %d", i, v)
 		}
+		clamped = clamped || v == 32767
+		lowered = lowered || v < 32000
+	}
+	if !clamped || !lowered {
+		t.Fatalf("tone was not mixed into the signal (clamped=%v, lowered=%v)", clamped, lowered)
 	}
 }
 

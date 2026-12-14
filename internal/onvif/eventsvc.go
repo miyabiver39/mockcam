@@ -253,10 +253,6 @@ func (s *Server) times(ttl time.Duration) (current, terminate string) {
 	return now.Format(time.RFC3339), now.Add(ttl).Format(time.RFC3339)
 }
 
-func responseEvents(inner string) string {
-	return inner
-}
-
 func eventCapabilities(element string) string {
 	name, _, _ := strings.Cut(element, " ")
 	_ = name
