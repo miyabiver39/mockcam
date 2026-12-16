@@ -28,6 +28,7 @@ internal/
     ffmpeg_cmd.go          設定 → FFmpeg 引数列を組み立てる純粋関数 BuildFFmpegArgs
     supervisor.go          CommandFactory を注入可能（テストはフェイクプロセスで実行）
   rtsp/                    gortsplib/v5 ベースの RTSP サーバー（server.go）、認証の純粋関数（auth.go）、統計（stats.go）
+  onvifcheck/              サーバーに依存しない独立 ONVIF クライアントと適合チェック群（`go test` と `cmd/onvifcheck` で共用）
   onvif/                   SOAP ディスパッチ (server.go)、Device/Media ハンドラ、PTZ 状態機械 (ptz.go)、WS-Discovery
   timesignal/              117 時報の音声生成（phrase / tones / pcm / tts / service に分割、Runner・Synthesizer で外部プロセスを抽象化）
   events/                  ONVIF イベントバスとフィルター（通知とメタデータの共通データ）

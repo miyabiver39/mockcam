@@ -139,9 +139,9 @@ func TestUnsupportedActionReturnsFault(t *testing.T) {
 			t.Errorf("%s: expected ActionNotSupported fault, got %d %s", path, rec.Code, rec.Body.String())
 		}
 	}
-	// Malformed XML without SOAPAction → Sender fault (empty action is unsupported).
+	// Malformed XML → Sender fault with ter:WellFormed (ONVIF Core).
 	rec := postSOAP(t, srv, "/onvif/ptz_service", "<not-xml", true)
-	if rec.Code != 500 || !strings.Contains(rec.Body.String(), "s:Fault") {
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "ter:WellFormed") {
 		t.Fatalf("malformed: %d %s", rec.Code, rec.Body.String())
 	}
 }

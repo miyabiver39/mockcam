@@ -467,12 +467,35 @@ func (s *Server) readSOAPRequest(r *http.Request) ([]byte, string, error) {
 		return body, action, nil
 	}
 
+	// No Body element: reject documents that are not well-formed XML (ONVIF
+	// Core: env:Sender / ter:WellFormed). This runs only on the fallback path.
+	if err := checkWellFormed(body); err != nil {
+		return nil, "", err
+	}
+
 	soapAction := strings.Trim(strings.TrimSpace(r.Header.Get("SOAPAction")), `"`)
 	soapAction = strings.TrimRight(soapAction, "/")
 	if idx := strings.LastIndex(soapAction, "/"); idx != -1 {
 		soapAction = soapAction[idx+1:]
 	}
 	return body, soapAction, nil
+}
+
+// checkWellFormed reports the first XML syntax error in body. An empty body is
+// accepted so the SOAPAction header can still select an operation.
+func checkWellFormed(body []byte) error {
+	if len(bytes.TrimSpace(body)) == 0 {
+		return nil
+	}
+	dec := xml.NewDecoder(bytes.NewReader(body))
+	for {
+		if _, err := dec.Token(); err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
 }
 
 // bodyAction returns the local name of the first element inside the SOAP
