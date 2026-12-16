@@ -3,7 +3,6 @@ package onvifcheck
 import (
 	"context"
 	"fmt"
-	"net"
 	"net/url"
 	"strings"
 	"time"
@@ -166,22 +165,6 @@ func expectFault(r *Response, code, subcode string, statuses ...int) error {
 	return nil
 }
 
-func want(cond bool, format string, args ...any) error {
-	if cond {
-		return nil
-	}
-	return fmt.Errorf(format, args...)
-}
-
-func firstErr(errs ...error) error {
-	for _, e := range errs {
-		if e != nil {
-			return e
-		}
-	}
-	return nil
-}
-
 // sameHost checks that an advertised URL points at the host the client used,
 // not at 127.0.0.1 / a container-internal name (a classic NAT mistake).
 func (s *Suite) reachableURL(raw, scheme string) error {
@@ -195,9 +178,6 @@ func (s *Suite) reachableURL(raw, scheme string) error {
 	base, _ := url.Parse(s.C.Base)
 	if base != nil && u.Hostname() != base.Hostname() {
 		return fmt.Errorf("%q does not use the host %q the client connected to", raw, base.Hostname())
-	}
-	if _, _, err := net.SplitHostPort(u.Host); err != nil && u.Port() == "" && scheme == "rtsp" {
-		return nil
 	}
 	return nil
 }

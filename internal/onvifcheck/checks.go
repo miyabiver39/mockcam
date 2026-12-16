@@ -120,7 +120,7 @@ func checkCapabilities(ctx context.Context, s *Suite) error {
 	for _, sec := range []string{"Device", "Media", "Events"} {
 		x := caps.Child(sec).Str("XAddr")
 		if x == "" {
-			return fmt.Errorf("Capabilities/%s/XAddr missing", sec)
+			return fmt.Errorf("capabilities/%s/XAddr missing", sec)
 		}
 		if err := s.reachableURL(x, "http"); err != nil {
 			return fmt.Errorf("%s: %w", sec, err)
@@ -141,7 +141,7 @@ func checkServices(ctx context.Context, s *Suite) error {
 	for _, svc := range b.Kids("Service") {
 		ns, x := svc.Str("Namespace"), svc.Str("XAddr")
 		if ns == "" || x == "" {
-			return fmt.Errorf("Service without Namespace/XAddr")
+			return fmt.Errorf("service without Namespace/XAddr")
 		}
 		if err := s.reachableURL(x, "http"); err != nil {
 			return fmt.Errorf("%s: %w", ns, err)
