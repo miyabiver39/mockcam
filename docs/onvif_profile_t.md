@@ -57,4 +57,9 @@ Profile T (v1.0) と Profile S (v1.3) の必須機能、および MockCam が備
 ## 5. 検証
 
 * `go test ./...`（FFmpeg 不要）
+* **独立 ONVIF クライアントによる適合チェック**（`internal/onvifcheck`）。サーバー内部の型を使わず、SOAP 1.2 / WS-UsernameToken を実 TCP で送る 35 項目（Core の事前認証操作、認証の成否、Device / Media / Media2 / PTZ / Imaging / Events、SOAP フォールト）。`go test ./internal/onvifcheck` でプロセス内のサーバーに対して実行できる。起動中の機器に対しては次のとおり（FFmpeg 不要の項目は `-readonly` で状態を変えずに実行できるため、他社の実機にも使える）。
+
+```bash
+go run ./cmd/onvifcheck -url http://127.0.0.1:8080 -user admin -pass <password> [-rtsp] [-readonly]
+```
 * Docker コンテナに対して、必須操作の SOAP 応答、4 種の RTSP トランスポート、JPEG / H.264 / H.265、G.711 / G.726 / AAC、メタデータ、キーフレーム要求中の連続性を確認。
