@@ -75,7 +75,16 @@ func (e *env) callOK(t *testing.T, name string, args map[string]any) map[string]
 	if res.IsError {
 		t.Fatalf("%s returned an error: %s", name, text(res))
 	}
-	out, _ := res.StructuredContent.(map[string]any)
+	// go-sdk >= 1.9 decodes numbers as json.Number; normalise to float64 so the
+	// assertions stay independent of the SDK's decoding choice.
+	var out map[string]any
+	raw, err := json.Marshal(res.StructuredContent)
+	if err == nil {
+		err = json.Unmarshal(raw, &out)
+	}
+	if err != nil {
+		t.Fatalf("%s: structured content: %v", name, err)
+	}
 	return out
 }
 

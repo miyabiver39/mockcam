@@ -86,7 +86,7 @@
 {
   "application": { "name": "MockCam", "version": "2.0.0", "license": "MIT", "url": "https://github.com/miyabiver39/mockcam" },
   "components": [
-    { "name": "github.com/bluenviron/gortsplib/v5", "version": "v5.6.5", "license": "MIT", "copyright": "...", "url": "...", "kind": "go" },
+    { "name": "github.com/bluenviron/gortsplib/v5", "version": "v5.7.1", "license": "MIT", "copyright": "...", "url": "...", "kind": "go" },
     { "name": "HTS Voice tohoku-f01 (neutral)", "license": "CC BY 4.0", "kind": "tts", "notes": "This product uses ..." }
   ]
 }

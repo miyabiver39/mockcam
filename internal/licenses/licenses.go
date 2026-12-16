@@ -20,7 +20,7 @@ type Component struct {
 var Components = []Component{
 	// --- Go modules (direct dependencies) ---
 	{
-		Name: "github.com/bluenviron/gortsplib/v5", Version: "v5.6.5", License: "MIT",
+		Name: "github.com/bluenviron/gortsplib/v5", Version: "v5.7.1", License: "MIT",
 		Copyright: "Copyright (c) 2020 aler9 / bluenviron",
 		URL:       "https://github.com/bluenviron/gortsplib", Kind: "go",
 	},
@@ -35,7 +35,7 @@ var Components = []Component{
 		URL:       "https://github.com/google/uuid", Kind: "go",
 	},
 	{
-		Name: "github.com/pion/rtp", Version: "v1.10.5", License: "MIT",
+		Name: "github.com/pion/rtp", Version: "v1.10.6", License: "MIT",
 		Copyright: "Copyright (c) 2023 The Pion community",
 		URL:       "https://github.com/pion/rtp", Kind: "go",
 	},
@@ -45,7 +45,7 @@ var Components = []Component{
 		URL:       "https://github.com/pion/rtcp", Kind: "go",
 	},
 	{
-		Name: "github.com/modelcontextprotocol/go-sdk", Version: "v1.8.0", License: "MIT",
+		Name: "github.com/modelcontextprotocol/go-sdk", Version: "v1.9.1", License: "MIT",
 		Copyright: "Copyright 2025 The Go MCP SDK Authors",
 		URL:       "https://github.com/modelcontextprotocol/go-sdk", Kind: "go",
 		Notes: "Model Context Protocol server (/mcp and -mcp-stdio).",
