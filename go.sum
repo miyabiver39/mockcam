@@ -1,7 +1,7 @@
-github.com/bluenviron/gortsplib/v5 v5.7.1 h1:uwKnvhi8tyhfFppobsQxrhvc6OULPuQIsiz/XGF8j4A=
-github.com/bluenviron/gortsplib/v5 v5.7.1/go.mod h1:0fXBgt3YKAJRrXAuo9o/g0/Z52UVywu9iG+DG2DkIfg=
-github.com/bluenviron/mediacommon/v2 v2.10.1 h1:slbSeg3NIU1cwNyKzGH1VISgxOOdUgjxcRoZJo9UIP0=
-github.com/bluenviron/mediacommon/v2 v2.10.1/go.mod h1:0fLCC4wHBUnC+Oz5EM+6edO97WAGNM18VAdpu34oltY=
+github.com/bluenviron/gortsplib/v5 v5.8.0 h1:4r6jgbu6x74Pc34Oi9jS04KOs/Y4YP3ZslEQ8z3JsFE=
+github.com/bluenviron/gortsplib/v5 v5.8.0/go.mod h1:l40skt2nD0XTB7TxjRLdzpdFTlAVRuCbHHqB2UJ8iLU=
+github.com/bluenviron/mediacommon/v2 v2.11.0 h1:X9FFKUFgKyTBAk2/huFdpbtia4x292PtKUAhMhQ9yaQ=
+github.com/bluenviron/mediacommon/v2 v2.11.0/go.mod h1:W46cTcy4yAY5bZi27FntcoOEiTSxAiKF9TZIfQOMCcw=
 github.com/golang-jwt/jwt/v5 v5.3.1 h1:kYf81DTWFe7t+1VvL7eS+jKFVWaUnK9cB1qbwn63YCY=
 github.com/golang-jwt/jwt/v5 v5.3.1/go.mod h1:fxCRLWMO43lRc8nhHWY6LGqRcf+1gQWArsqaEUEa5bE=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
@@ -36,8 +36,8 @@ github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWD
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=
 github.com/yosida95/uritemplate/v3 v3.0.2/go.mod h1:ILOh0sOhIJR3+L/8afwt/kE++YT040gmv5BQTMR2HP4=
-go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
-go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
+go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
+go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 golang.org/x/net v0.65.0 h1:NiZK95UyWpPSIeZVsl5H2z+a8qIkbdgqW0FklA2Bpmw=
 golang.org/x/net v0.65.0/go.mod h1:ZX1VKpGHFtZWlJzoohc4zR6CQMLvEsAdDFWxAOLWRwQ=
 golang.org/x/oauth2 v0.38.0 h1:uW7XQbcu1eoiQS7uMJvLOjPMl04bTbmY1VeRPxvbspI=
