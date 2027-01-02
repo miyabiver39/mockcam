@@ -2,7 +2,7 @@
 # Stage 1: Cross-compile Go binary on the BUILD platform (never runs under QEMU)
 #   This avoids the QEMU arm64 HTTP/2 crash that occurs with go mod download.
 # =============================================================================
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS go-builder
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS go-builder
 
 ARG TARGETOS
 ARG TARGETARCH
@@ -20,7 +20,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # Stage 2: Compile Open JTalk on the TARGET platform and download assets
 #   Runs under QEMU for arm64, but no Go/HTTP2 involved — pure C/cmake only.
 # =============================================================================
-FROM alpine:3.25 AS jtalk-builder
+FROM alpine:3.23 AS jtalk-builder
 
 # Install build dependencies
 RUN apk add --no-cache \
@@ -83,7 +83,7 @@ RUN curl -sL \
 # Stage 3: Runtime image
 #   Alpine 3.23 ships FFmpeg 8, the first release that can send AV1 over RTP.
 # =============================================================================
-FROM alpine:3.25
+FROM alpine:3.23
 
 # --upgrade pulls the latest patched packages so image scans stay clean.
 RUN apk add --no-cache --upgrade \
